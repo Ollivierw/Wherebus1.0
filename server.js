@@ -20,14 +20,14 @@ function zainicjalizujGTFSISerwer() {
   const zipPath = path.join(__dirname, 'gtfs.zip');
   const gtfsDir = path.join(__dirname, 'gtfs');
 
-  console.log('Sprawdzanie i rozpakowywanie GTFS...');
+  console.log('Sprawdzanie i rozpakowywanie archiwum GTFS...');
   if (fs.existsSync(zipPath)) {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
-      console.log('Rozpakowano pomyślnie do:', gtfsDir);
+      console.log('Rozpakowano pomyślnie do folderu:', gtfsDir);
     } catch (e) {
-      console.error('Błąd rozpakowywania ZIP:', e);
+      console.error('Błąd podczas rozpakowywania ZIP:', e);
     }
   } else {
     console.warn('Uwaga: Nie znaleziono pliku gtfs.zip w katalogu głównym!');
@@ -57,7 +57,7 @@ function zainicjalizujGTFSISerwer() {
       console.log(`Załadowano czasów odjazdów: ${stopTimes.length}`);
     }
   } catch (err) {
-    console.error('Błąd parsowania plików GTFS:', err);
+    console.error('Błąd podczas parsowania plików GTFS:', err);
   }
 
   app.listen(PORT, '0.0.0.0', () => {
@@ -133,4 +133,3 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
 });
 
 zainicjalizujGTFSISerwer();
-                  

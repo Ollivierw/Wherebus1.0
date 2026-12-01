@@ -2,7 +2,7 @@
   "id": "/?source=pwa",
   "name": "WhereBus",
   "short_name": "WhereBus",
-  "description": "Nowoczesna aplikacja PWA dla transportu publicznego w Wałbrzychu. Sprawdzaj rozkłady jazdy na żywo, lokalizację GPS przystanków i najbliższe odjazdy w mgnieniu oka!",
+  "description": "Nowoczesna aplikacja PWA dla transportu publicznego w Polsce. Sprawdzaj rozkłady jazdy na żywo, lokalizację GPS przystanków i najbliższe odjazdy w mgnieniu oka!",
   "start_url": "/",
   "scope": "/",
   "scope_extensions": [

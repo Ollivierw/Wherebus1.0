@@ -81,6 +81,7 @@ app.get('/api/linie', (req, res) => {
   })));
 });
 
+// Endpoint z deduplikacją dla odjazdów z przystanku
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
   const userTimeZone = req.query.tz || 'Europe/Warsaw';
@@ -100,7 +101,7 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   const tripsMap = new Map(trips.map(t => [t.trip_id, t]));
   const routesMap = new Map(routes.map(r => [r.route_id, r]));
 
-  const nadchodzace = stopTimes
+  const suroweOdjazdy = stopTimes
     .filter(st => String(st.stop_id) === String(stopId))
     .map(st => {
       const sekundyOdjazdu = czasNaSekundy(st.departure_time);
@@ -118,11 +119,34 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
         sekundyOdjazdu
       };
     })
-    .filter(Boolean)
+    .filter(Boolean);
+
+  // Usuwanie duplikatów (ta sama linia, ten sam kierunek i dokładnie ta sama godzina odjazdu)
+  const unikalneMap = new Map();
+  suroweOdjazdy.forEach(o => {
+    const klucz = `${o.linia}-${o.kierunek}-${o.godzina}`;
+    if (!unikalneMap.has(klucz)) {
+      unikalneMap.set(klucz, o);
+    }
+  });
+
+  const nadchodzace = Array.from(unikalneMap.values())
     .sort((a, b) => a.sekundyOdjazdu - b.sekundyOdjazdu)
     .slice(0, 15);
 
   res.json(nadchodzace);
+});
+
+// Nowy endpoint: rozkład dla konkretnej linii
+app.get('/api/linia/:routeId', (req, res) => {
+  const routeId = req.params.routeId;
+  const tripIds = new Set(trips.filter(t => String(t.route_id) === String(routeId)).map(t => t.trip_id));
+  
+  const przystankiDlaLinii = stopTimes
+    .filter(st => tripIds.has(st.trip_id))
+    .map(st => st.stop_id);
+
+  res.json({ routeId, przystankiDlaLinii: Array.from(new Set(przystankiDlaLinii)) });
 });
 
 zaladujGTFS();

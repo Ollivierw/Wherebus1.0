@@ -5,11 +5,18 @@
   "description": "Nowoczesna aplikacja PWA dla transportu publicznego w Wałbrzychu. Sprawdzaj rozkłady jazdy na żywo, lokalizację GPS przystanków i najbliższe odjazdy w mgnieniu oka!",
   "start_url": "/",
   "scope": "/",
+  "scope_extensions": [
+    {
+      "origin": "https://wherebus10-production.up.railway.app"
+    }
+  ],
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "portrait",
   "lang": "pl",
   "dir": "ltr",
   "categories": ["navigation", "travel", "utilities"],
+  "iarc_rating_id": "urn:content-rating:deu:USK-0",
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "icons": [

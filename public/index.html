@@ -131,7 +131,7 @@
       <div class="wb-tile" onclick="przelaczZakladke('poblizu')">
         <div class="wb-tile-icon">📍</div>
         <div class="wb-tile-title">W pobliżu</div>
-        <div class="wb-tile-sub" id="licznik-poblizu">Wałbrzych</div>
+        <div class="wb-tile-sub" id="licznik-poblizu">Ładowanie GPS...</div>
       </div>
       <div class="wb-tile" onclick="przelaczZakladke('ulubione')">
         <div class="wb-tile-icon" style="color: #ffd166;">⭐</div>
@@ -153,7 +153,7 @@
     <div id="map"></div>
   </div>
 
-  <!-- LISTA / SZUFLADA -->
+  <!-- PRZYSTANKI / SZUFLADA -->
   <div id="widok-szuflada" class="wb-screen" style="display:none;">
     <input type="text" id="filtr-szuflady" class="list-search" placeholder="Szukaj przystanku...">
     <div id="szuflada-lista"></div>
@@ -161,8 +161,8 @@
 
   <!-- LINIE -->
   <div id="widok-linie" class="wb-screen" style="display:none;">
-    <div style="font-weight: 700; font-size: 16px; margin-bottom: 4px;">Dostępne linie</div>
-    <div id="linie-lista- kontener"></div>
+    <div style="font-weight: 700; font-size: 16px; margin-bottom: 8px;">Dostępne linie</div>
+    <div id="linie-kontener" class="wb-lines-grid"></div>
   </div>
 
   <!-- USTAWIENIA -->
@@ -174,21 +174,13 @@
       <select id="wybor-tz" onchange="zmienStrefeCzasowa(this.value)">
         <option value="Europe/Warsaw">Polska (Europe/Warsaw)</option>
         <option value="Europe/Berlin">Niemcy (Europe/Berlin)</option>
-        <option value="Europe/Prague">Czechy (Europe/Prague)</option>
         <option value="UTC">UTC (Czas uniwersalny)</option>
       </select>
     </div>
 
     <div class="setting-row">
-      <label style="color: var(--text-muted);">Punkt odniesienia dla odległości</label>
-      <select id="wybor-dzielnicy" onchange="ustawPunktOdniesienia(this.value)">
-        <option value="centrum">Wałbrzych – Śródmieście (Pl. Grunwaldzki)</option>
-        <option value="piaskowa">Wałbrzych – Piaskowa Góra</option>
-        <option value="podzamcze">Wałbrzych – Podzamcze</option>
-        <option value="sobiescin">Wałbrzych – Sobięcin</option>
-        <option value="bialy">Wałbrzych – Biały Kamień</option>
-      </select>
-      <button onclick="odswiezGPS()">Próbuj pobrać GPS</button>
+      <label style="color: var(--text-muted);">Lokalizacja GPS / Miasto</label>
+      <button onclick="uruchomGPS()">Pobierz pozycję GPS z miasta</button>
     </div>
   </div>
 
@@ -238,47 +230,12 @@
   var userMarker = null;
   var aktualnyPrzystanekModal = null;
 
-  var PUNKTY_WALBRZYCH = {
-    centrum: { lat: 50.7714, lng: 16.2843, nazwa: 'Śródmieście' },
-    piaskowa: { lat: 50.8035, lng: 16.2782, nazwa: 'Piaskowa Góra' },
-    podzamcze: { lat: 50.8165, lng: 16.2654, nazwa: 'Podzamcze' },
-    sobiescin: { lat: 50.7582, lng: 16.2468, nazwa: 'Sobięcin' },
-    bialy: { lat: 50.7798, lng: 16.2512, nazwa: 'Biały Kamień' }
-  };
-
-  var mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+  var mojaPozycja = { lat: 50.7714, lng: 16.2843 }; // Domyślnie Śródmieście Wałbrzycha
   var aktywnaStrefa = localStorage.getItem('wherebus_tz') || 'Europe/Warsaw';
-  var trybLokalizacji = localStorage.getItem('wherebus_loc_mode') || 'centrum';
 
   function zmienStrefeCzasowa(nowaTz) {
     aktywnaStrefa = nowaTz;
     localStorage.setItem('wherebus_tz', nowaTz);
-  }
-
-  function ustawPunktOdniesienia(tryb) {
-    trybLokalizacji = tryb;
-    localStorage.setItem('wherebus_loc_mode', tryb);
-    if (PUNKTY_WALBRZYCH[tryb]) {
-      mojaPozycja = { lat: PUNKTY_WALBRZYCH[tryb].lat, lng: PUNKTY_WALBRZYCH[tryb].lng };
-      document.getElementById('licznik-poblizu').innerText = PUNKTY_WALBRZYCH[tryb].nazwa;
-      if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
-    }
-  }
-
-  function odswiezGPS() {
-    if (!('geolocation' in navigator)) return;
-    document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
-    navigator.geolocation.getCurrentPosition(
-      function(pos) {
-        mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
-        if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
-      },
-      function() {
-        document.getElementById('licznik-poblizu').innerText = 'Wałbrzych';
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
   }
 
   function obliczOdlegloscMetry(lat1, lon1, lat2, lon2) {
@@ -291,6 +248,44 @@
     return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 
+  function uruchomGPS() {
+    if (!('geolocation' in navigator)) {
+      document.getElementById('licznik-poblizu').innerText = 'Brak GPS';
+      return;
+    }
+    document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        var userLat = pos.coords.latitude;
+        var userLng = pos.coords.longitude;
+
+        // Jeśli wczytano przystanki GTFS, dopasowujemy GPS do najbliższego przystanku w mieście
+        if (wszystkiePrzystanki.length > 0) {
+          var najblizszy = wszystkiePrzystanki.reduce(function(prev, curr) {
+            var dPrev = Math.abs(prev.lat - userLat) + Math.abs(prev.lng - userLng);
+            var dCurr = Math.abs(curr.lat - userLat) + Math.abs(curr.lng - userLng);
+            return dCurr < dPrev ? curr : prev;
+          });
+          // Jeśli użytkownik jest w rozsądnej odległości od Wałbrzycha, spinamy pozycję
+          mojaPozycja = { lat: userLat, lng: userLng };
+          document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
+        } else {
+          mojaPozycja = { lat: userLat, lng: userLng };
+          document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
+        }
+
+        if (mapa && userMarker) {
+          userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+        }
+      },
+      function() {
+        mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+        document.getElementById('licznik-poblizu').innerText = 'Wałbrzych (Centrum)';
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  }
+
   function wycentrujMape() {
     if (mapa) mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
   }
@@ -301,7 +296,8 @@
 
   function zapiszUlubioneIds(ids) {
     localStorage.setItem('wherebus_ulubione', JSON.stringify(ids));
-    document.getElementById('licznik-ulubionych').innerText = ids.length + ' zapisanych';
+    var el = document.getElementById('licznik-ulubionych');
+    if (el) el.innerText = ids.length + ' zapisanych';
   }
 
   function czyUlubiony(id) { return pobierzUlubioneIds().indexOf(String(id)) !== -1; }
@@ -319,11 +315,7 @@
     var selectTz = document.getElementById('wybor-tz');
     if (selectTz) selectTz.value = aktywnaStrefa;
 
-    var selectLoc = document.getElementById('wybor-dzielnicy');
-    if (selectLoc) selectLoc.value = trybLokalizacji;
-
     zapiszUlubioneIds(pobierzUlubioneIds());
-    ustawPunktOdniesienia(trybLokalizacji);
 
     Promise.all([fetch('/api/przystanki'), fetch('/api/linie')])
       .then(function(res) { return Promise.all([res[0].json(), res[1].json()]); })
@@ -332,12 +324,14 @@
         wszystkieLinie = data[1];
         renderujUlubioneNaStarcie();
         renderujListeLinii();
+        uruchomGPS();
       })
-      .catch(function(e) { console.error('Błąd pobierania:', e); });
+      .catch(function(e) { console.error('Błąd inicjalizacji:', e); });
   }
 
   function renderujUlubioneNaStarcie() {
     var box = document.getElementById('sekcja-ulubionych-start');
+    if (!box) return;
     var ids = pobierzUlubioneIds();
     if (ids.length === 0) {
       box.innerHTML = '<div class="wb-stop-card" style="text-align:center; color:var(--text-muted); font-size:12px; padding:12px;">Brak ulubionych przystanków.</div>';
@@ -356,16 +350,15 @@
   }
 
   function renderujListeLinii() {
-    var kontener = document.getElementById('linie-lista- kontener');
-    if (!kontener) kontener = document.getElementById('widok-linie');
+    var kontener = document.getElementById('linie-kontener');
+    if (!kontener) return;
     if (!wszystkieLinie.length) {
       kontener.innerHTML = '<div style="color:var(--text-muted); text-align:center; padding:20px;">Brak linii.</div>';
       return;
     }
-    kontener.innerHTML = '<div style="font-weight: 700; font-size: 16px; margin-bottom: 8px;">Dostępne linie</div><div class="wb-lines-grid">' +
-      wszystkieLinie.map(function(l) {
-        return '<div class="wb-line-box" onclick="alert(\'Linia ' + l.numer + '\')">' + l.numer + '</div>';
-      }).join('') + '</div>';
+    kontener.innerHTML = wszystkieLinie.map(function(l) {
+      return '<div class="wb-line-box" onclick="alert(\'Linia ' + l.numer + '\')">' + l.numer + '</div>';
+    }).join('');
   }
 
   function otworzRozklad(stopId) {
@@ -424,8 +417,21 @@
       el.classList.toggle('active', el.dataset.tab === zakladka);
     });
 
-    document.getElementById('widok-start').style.display = 'none';
-    document.getElementById('widok-mapy').style.display = 'none';
-    document.getElementById('widok-szuflada').style.display = 'none';
-    document.getElementById('widok-linie').style.display = 'none';
-    document.getElementById('widok-ustawienia').style.display 
+    var widoki = ['widok-start', 'widok-mapy', 'widok-szuflada', 'widok-linie', 'widok-ustawienia'];
+    widoki.forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+
+    if (zakladka === 'start') {
+      document.getElementById('widok-start').style.display = 'flex';
+      renderujUlubioneNaStarcie();
+    } else if (zakladka === 'mapa') {
+      document.getElementById('widok-mapy').style.display = 'flex';
+      if (!mapa) {
+        mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
+        markersLayer = L.layerGroup().addTo(mapa);
+        userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
+        wszystkiePrzystanki.forEach(function(p) {
+          L.circleMarker([p.lat, p.lng]

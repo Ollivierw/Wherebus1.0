@@ -16,73 +16,55 @@ let routes = [];
 let trips = [];
 let stopTimes = [];
 
-function zaladujGTFS() {
+function zainicjalizujGTFSISerwer() {
   const zipPath = path.join(__dirname, 'gtfs.zip');
   const gtfsDir = path.join(__dirname, 'gtfs');
 
+  console.log('Sprawdzanie i rozpakowywanie GTFS...');
   if (fs.existsSync(zipPath)) {
-    console.log('Znaleziono gtfs.zip, rozpakowuję automatycznie...');
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
-      console.log('Rozpakowano pomyślnie do folderu:', gtfsDir);
+      console.log('Rozpakowano pomyślnie do:', gtfsDir);
     } catch (e) {
-      console.error('Błąd podczas rozpakowywania gtfs.zip:', e);
+      console.error('Błąd rozpakowywania ZIP:', e);
     }
+  } else {
+    console.warn('Uwaga: Nie znaleziono pliku gtfs.zip w katalogu głównym!');
   }
-
-  console.log('Szukam plików GTFS w katalogu:', gtfsDir);
 
   try {
     const stopsPath = path.join(gtfsDir, 'stops.txt');
     if (fs.existsSync(stopsPath)) {
-      stops = parse(fs.readFileSync(stopsPath, 'utf-8'), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true
-      });
+      stops = parse(fs.readFileSync(stopsPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
       console.log(`Załadowano przystanków: ${stops.length}`);
-    } else {
-      console.error('BŁĄD: Nie znaleziono pliku stops.txt w ścieżce:', stopsPath);
     }
 
     const routesPath = path.join(gtfsDir, 'routes.txt');
     if (fs.existsSync(routesPath)) {
-      routes = parse(fs.readFileSync(routesPath, 'utf-8'), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true
-      });
+      routes = parse(fs.readFileSync(routesPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
       console.log(`Załadowano linii: ${routes.length}`);
-    } else {
-      console.error('BŁĄD: Nie znaleziono pliku routes.txt w ścieżce:', routesPath);
     }
 
     const tripsPath = path.join(gtfsDir, 'trips.txt');
     if (fs.existsSync(tripsPath)) {
-      trips = parse(fs.readFileSync(tripsPath, 'utf-8'), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true
-      });
+      trips = parse(fs.readFileSync(tripsPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
     }
 
     const stopTimesPath = path.join(gtfsDir, 'stop_times.txt');
     if (fs.existsSync(stopTimesPath)) {
-      stopTimes = parse(fs.readFileSync(stopTimesPath, 'utf-8'), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true
-      });
+      stopTimes = parse(fs.readFileSync(stopTimesPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
       console.log(`Załadowano czasów odjazdów: ${stopTimes.length}`);
     }
-
   } catch (err) {
-    console.error('Krytyczny błąd podczas parsowania plików GTFS:', err);
+    console.error('Błąd parsowania plików GTFS:', err);
   }
-}
 
-zaladujGTFS();
+  // Uruchomienie nasłuchiwania dopiero PO załadowaniu danych
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Serwer WhereBus działa na porcie ${PORT}`);
+  });
+}
 
 function czasNaSekundy(timeStr) {
   if (!timeStr) return 0;
@@ -91,22 +73,20 @@ function czasNaSekundy(timeStr) {
 }
 
 app.get('/api/przystanki', (req, res) => {
-  const lista = stops.map(s => ({
+  res.json(stops.map(s => ({
     id: s.stop_id,
     nazwa: s.stop_name,
     lat: parseFloat(s.stop_lat),
     lng: parseFloat(s.stop_lon)
-  }));
-  res.json(lista);
+  })));
 });
 
 app.get('/api/linie', (req, res) => {
-  const lista = routes.map(r => ({
+  res.json(routes.map(r => ({
     id: r.route_id,
     numer: r.route_short_name || r.route_long_name,
     nazwa: r.route_long_name
-  }));
-  res.json(lista);
+  })));
 });
 
 app.get('/api/odjazdy/:stopId', (req, res) => {
@@ -125,7 +105,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   }
 
   const terazSekundy = czasNaSekundy(aktualnaGodzina);
-
   const tripsMap = new Map(trips.map(t => [t.trip_id, t]));
   const routesMap = new Map(routes.map(r => [r.route_id, r]));
 
@@ -154,6 +133,5 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   res.json(nadchodzace);
 });
 
-app.listen(PORT, () => {
-  console.log(`Serwer WhereBus działa na porcie ${PORT}`);
-});
+// Start całego procesu
+zainicjalizujGTFSISerwer();

@@ -60,7 +60,6 @@ function zainicjalizujGTFSISerwer() {
     console.error('Błąd parsowania plików GTFS:', err);
   }
 
-  // Uruchomienie nasłuchiwania dopiero PO załadowaniu danych
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Serwer WhereBus działa na porcie ${PORT}`);
   });
@@ -133,5 +132,5 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   res.json(nadchodzace);
 });
 
-// Start całego procesu
 zainicjalizujGTFSISerwer();
+                  

@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>WhereBus - Wałbrzych</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="manifest" href="/manifest.json">
-  
   <style>
     body {
       margin: 0; padding: 0; background: #090d16; color: #ffffff;
@@ -101,7 +99,7 @@
   </div>
 
   <div id="widok-linie" class="wb-screen" style="display:none;">
-    <div style="font-weight: bold; font-size: 15px; margin-bottom: 6px;">Dostępne linie</div>
+    <div style="font-weight: bold; font-size: 15px; margin-bottom: 6px;">Wybierz linię, aby zobaczyć rozkład:</div>
     <div id="linie-kontener" class="wb-lines-grid"></div>
   </div>
 
@@ -242,8 +240,34 @@
 
   function renderujLinie() {
     document.getElementById('linie-kontener').innerHTML = wszystkieLinie.map(l => `
-      <div class="wb-line-box" onclick="alert('Linia ${l.numer}')">${l.numer}</div>
+      <div class="wb-line-box" onclick="pokazRozkladLinii('${l.id}', '${l.numer}')">${l.numer}</div>
     `).join('');
+  }
+
+  function pokazRozkladLinii(routeId, numerLinii) {
+    document.getElementById('modal-nazwa').innerText = 'Linia autobusowa ' + numerLinii;
+    document.getElementById('modal-id').innerText = 'Rozkład trasy';
+    document.getElementById('modal-odjazdy').innerHTML = '<div style="color:#8d99ae; font-size:12px;">Ładowanie przystanków linii...</div>';
+    document.getElementById('modal-rozklad').style.display = 'flex';
+
+    fetch('/api/linia/' + routeId)
+      .then(res => res.json())
+      .then(data => {
+        if (!data.przystankiDlaLinii.length) {
+          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:#8d99ae; font-size:12px;">Brak przystanków dla tej linii.</div>';
+          return;
+        }
+        document.getElementById('modal-odjazdy').innerHTML = data.przystankiDlaLinii.map(stopId => {
+          const p = wszystkiePrzystanki.find(x => String(x.id) === String(stopId));
+          const nazwaPrzystanku = p ? p.nazwa : ('Przystanek ID: ' + stopId);
+          return `
+            <div class="wb-stop-card" style="margin:0; padding:10px;" onclick="otworzRozklad('${stopId}')">
+              <div>🚏 <strong>${nazwaPrzystanku}</strong></div>
+              <div style="font-size:12px; color:#38bdf8;">Sprawdź odjazdy →</div>
+            </div>
+          `;
+        }).join('');
+      });
   }
 
   function otworzRozklad(id) {
@@ -262,7 +286,7 @@
           return;
         }
         document.getElementById('modal-odjazdy').innerHTML = odjazdy.map(o => `
-          <div class="wb-stop-card" style="margin:0; padding:10px;">
+          <div class="wb-stop-card" style="margin:0; padding:10px; cursor:default;">
             <div><span style="background:#0077b6; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold;">${o.linia}</span> <strong>${o.kierunek}</strong></div>
             <div style="text-align:right;"><span style="font-weight:bold;">${o.godzina.slice(0, 5)}</span> <span style="background:rgba(112,224,0,0.2); color:#70e000; padding:2px 6px; border-radius:4px; font-size:10px;">${o.minutDoOdjazdu} min</span></div>
           </div>

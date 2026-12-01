@@ -10,7 +10,6 @@ const PORT = process.env.PORT || 8080;
 app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Zmienne na dane GTFS
 let stops = [];
 let routes = [];
 let trips = [];
@@ -69,17 +68,14 @@ function zaladujGTFS() {
   }
 }
 
-// Uruchomienie ładowania danych przy starcie
 zaladujGTFS();
 
-// Pomocnicza funkcja konwertująca "HH:MM:SS" na sekundy od północy
 function czasNaSekundy(timeStr) {
   if (!timeStr) return 0;
   const parts = timeStr.split(':').map(Number);
   return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
 }
 
-// API: Lista przystanków
 app.get('/api/przystanki', (req, res) => {
   const lista = stops.map(s => ({
     id: s.stop_id,
@@ -90,7 +86,6 @@ app.get('/api/przystanki', (req, res) => {
   res.json(lista);
 });
 
-// API: Lista linii
 app.get('/api/linie', (req, res) => {
   const lista = routes.map(r => ({
     id: r.route_id,
@@ -100,7 +95,6 @@ app.get('/api/linie', (req, res) => {
   res.json(lista);
 });
 
-// API: Odjazdy dla przystanku
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
   const userTimeZone = req.query.tz || 'Europe/Warsaw';

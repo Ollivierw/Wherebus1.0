@@ -121,7 +121,7 @@
       <div class="wb-tile" onclick="przelaczZakladke('poblizu')">
         <div class="wb-tile-icon">📍</div>
         <div class="wb-tile-title">W pobliżu</div>
-        <div class="wb-tile-sub" id="licznik-poblizu">Szukam GPS...</div>
+        <div class="wb-tile-sub" id="licznik-poblizu">Inicjalizacja GPS...</div>
       </div>
       <div class="wb-tile" onclick="przelaczZakladke('ulubione')">
         <div class="wb-tile-icon" style="color: #ffd166;">⭐</div>
@@ -187,9 +187,8 @@
   let markersLayer = null;
   let userMarker = null;
   let aktualnyPrzystanekModal = null;
-  let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+  let mojaPozycja = { lat: 50.7714, lng: 16.2843 }; // Domyślnie Wałbrzych
 
-  // Automatyczne wykrycie strefy czasowej z urządzenia użytkownika
   const userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Warsaw';
 
   function obliczOdlegloscMetry(lat1, lon1, lat2, lon2) {
@@ -204,16 +203,27 @@
 
   function inicjujGPS() {
     if ('geolocation' in navigator) {
+      document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          document.getElementById('licznik-poblizu').innerText = `GPS · ${userTimeZone.split('/')[1] || userTimeZone}`;
+          document.getElementById('licznik-poblizu').innerText = `GPS aktywny`;
+          if (mapa && userMarker) {
+            userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+          }
         },
-        () => {
-          document.getElementById('licznik-poblizu').innerText = `Wałbrzych · ${userTimeZone.split('/')[1] || userTimeZone}`;
+        (err) => {
+          console.warn('GPS niedostępny, używam Wałbrzycha:', err);
+          document.getElementById('licznik-poblizu').innerText = `Wałbrzych (domyślnie)`;
         },
-        { enableHighAccuracy: true, timeout: 4000 }
+        { 
+          enableHighAccuracy: true, 
+          timeout: 10000, 
+          maximumAge: 0 
+        }
       );
+    } else {
+      document.getElementById('licznik-poblizu').innerText = 'Brak GPS';
     }
   }
 
@@ -290,7 +300,6 @@
     document.getElementById('modal-rozklad').style.display = 'flex';
 
     try {
-      // Pobranie dokładnej godziny lokalnej według strefy czasowej użytkownika
       const now = new Date();
       const localTime = now.toLocaleTimeString('pl-PL', {
         timeZone: userTimeZone,
@@ -355,10 +364,14 @@
         mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 15);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
         markersLayer = L.layerGroup().addTo(mapa);
+        userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
         wszystkiePrzystanki.forEach(p => {
           L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1, fillOpacity: 1 })
             .on('click', () => otworzRozklad(p.id)).addTo(markersLayer);
         });
+      } else {
+        mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
+        if (userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
       }
       setTimeout(() => { if (mapa) mapa.invalidateSize(); }, 200);
     } else if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {

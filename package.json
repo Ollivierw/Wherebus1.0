@@ -1,0 +1,13 @@
+{
+  "name": "moj-mybus",
+  "version": "1.0.0",
+  "description": "myBus clone for Walbrzych GTFS",
+  "main": "server.js",
+  "dependencies": {
+    "adm-zip": "^0.5.10",
+    "cors": "^2.8.5",
+    "csv-parse": "^5.5.3",
+    "express": "^4.18.2",
+    "gtfs-realtime-bindings": "^3.0.0"
+  }
+}

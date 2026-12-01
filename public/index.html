@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>WhereBus - Wałbrzych</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg-dark: #0b1320;
+      --card-dark: #131c2e;
+      --card-hover: #1b263b;
+      --accent: #0077b6;
+      --accent-light: #38bdf8;
+      --text: #ffffff;
+      --text-muted: #8d99ae;
+      --border: rgba(255, 255, 255, 0.08);
+      --green: #38b000;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body, html {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg-dark); color: var(--text);
+      overflow: hidden; position: fixed;
+    }
+    #app { display: flex; flex-direction: column; height: 100%; width: 100%; }
+    .wb-header {
+      background: var(--bg-dark); padding: 12px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); z-index: 1002; flex-shrink: 0;
+    }
+    .wb-logo-area { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
+    .wb-city-pill { background: var(--card-dark); border: 1px solid var(--border); color: white; padding: 5px 12px; border-radius: 20px; font-size: 12px; }
+    .wb-screen {
+      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+      -webkit-overflow-scrolling: touch; width: 100%;
+    }
+    .wb-search-banner {
+      background: linear-gradient(135deg, #0077b6 0%, #03045e 100%);
+      border-radius: 16px; padding: 16px; box-shadow: 0 6px 16px rgba(0,0,0,0.3);
+    }
+    .wb-search-title { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+    .wb-search-input-box {
+      background: rgba(255, 255, 255, 0.15); border-radius: 12px; padding: 10px 14px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .wb-search-input-box input {
+      background: transparent; border: none; color: white; font-size: 15px; outline: none; width: 100%;
+    }
+    .wb-search-input-box input::placeholder { color: rgba(255,255,255,0.75); }
+    .wb-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .wb-tile {
+      background: var(--card-dark); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
+    }
+    .wb-tile:active { background: var(--card-hover); transform: scale(0.98); }
+    .wb-tile-icon { font-size: 18px; width: 32px; height: 32px; background: rgba(0,119,182,0.18); border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 2px; }
+    .wb-tile-title { font-weight: 600; font-size: 14px; }
+    .wb-tile-sub { font-size: 11px; color: var(--text-muted); }
+    .wb-section-header { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+    .wb-section-title { font-size: 14px; font-weight: 600; }
+    .wb-section-action { font-size: 12px; color: var(--accent-light); cursor: pointer; }
+    .wb-sub-tabs { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .wb-sub-tab {
+      background: var(--card-dark); border: 1px solid var(--border); color: var(--text-muted);
+      padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .wb-sub-tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+    .wb-stop-card {
+      background: var(--card-dark); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+    }
+    .wb-stop-card:active { background: var(--card-hover); }
+    .wb-stop-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .wb-stop-name { font-weight: 600; font-size: 14px; }
+    .wb-stop-info { font-size: 11px; color: var(--text-muted); }
+    .dist-badge { background: rgba(56, 189, 248, 0.15); color: var(--accent-light); padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; margin-left: 4px; }
+    .wb-lines-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .wb-line-box {
+      background: var(--accent); color: white; border-radius: 10px; padding: 12px 0;
+      text-align: center; font-weight: 700; font-size: 15px; cursor: pointer;
+    }
+    .wb-line-box.ex { background: #d90429; }
+    #widok-mapy { display: none; flex: 1; position: relative; flex-direction: column; height: 100%; width: 100%; }
+    #map { flex: 1; width: 100%; background: var(--bg-dark); }
+    .map-overlay-bar {
+      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 1000;
+      background: rgba(19, 28, 46, 0.92); backdrop-filter: blur(6px);
+      padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+    }
+    #widok-szuflada { display: none; flex: 1; flex-direction: column; padding: 12px 14px; overflow-y: auto; }
+    .list-search {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card-dark); color: white; font-size: 13px; margin-bottom: 10px; outline: none;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000;
+      display: none; align-items: flex-end;
+    }
+    .modal-sheet {
+      background: var(--card-dark); width: 100%; max-height: 80vh; border-radius: 20px 20px 0 0;
+      padding: 16px 14px 24px 14px; display: flex; flex-direction: column; gap: 10px;
+      border-top: 1px solid var(--border); animation: slideUp 0.2s ease-out;
+    }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .modal-top { display: flex; justify-content: space-between; align-items: center; }
+    .modal-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; }
+    .wb-nav {
+      background: var(--bg-dark); display: flex; justify-content: space-around;
+      border-top: 1px solid var(--border); padding: 8px 0 env(safe-area-inset-bottom, 10px) 0;
+      z-index: 1002; flex-shrink: 0; width: 100%;
+    }
+    .wb-nav-item {
+      text-align: center; font-size: 10px; color: var(--text-muted); cursor: pointer; flex: 1; font-weight: 500;
+    }
+    .wb-nav-item.active { color: var(--accent-light); font-weight: 700; }
+    .wb-nav-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="wb-header">
+    <div class="wb-logo-area">📍 WhereBus</div>
+    <div class="wb-city-pill">Wałbrzych</div>
+  </div>
+
+  <div id="widok-start" class="wb-screen">
+    <div class="wb-search-banner">
+      <div class="wb-search-title">Zaplanuj podróż</div>
+      <div class="wb-search-input-box">
+        <span>🔍</span>
+        <input type="text" id="glowne-szukanie" placeholder="Dokąd jedziemy? Wpisz przystanek...">
+      </div>
+    </div>
+
+    <div class="wb-grid-2x2">
+      <div class="wb-tile" onclick="przelaczZakladke('poblizu')">
+        <div class="wb-tile-icon">📍</div>
+        <div class="wb-tile-title">W pobliżu</div>
+        <div class="wb-tile-sub" id="licznik-poblizu">Szukam GPS...</div>
+      </div>
+      <div class="wb-tile" onclick="przelaczZakladke('ulubione')">
+        <div class="wb-tile-icon" style="color: #ffd166;">⭐</div>
+        <div class="wb-tile-title">Ulubione</div>
+        <div class="wb-tile-sub" id="licznik-ulubionych">0 zapisanych</div>
+      </div>
+      <div class="wb-tile" onclick="przelaczZakladke('komunikaty')">
+        <div class="wb-tile-icon" style="color: #ffb703;">⚠️</div>
+        <div class="wb-tile-title">Komunikaty</div>
+        <div class="wb-tile-sub">brak utrudnień</div>
+      </div>
+      <div class="wb-tile" onclick="przelaczZakladke('mapa')">
+        <div class="wb-tile-icon" style="color: #38b000;">🗺️</div>
+        <div class="wb-tile-title">Mapa sieci</div>
+        <div class="wb-tile-sub" id="licznik-linii">Ładowanie...</div>
+      </div>
+    </div>
+
+    <div class="wb-section-header">
+      <div class="wb-section-title">Ulubione przystanki</div>
+      <div class="wb-section-action" onclick="przelaczZakladke('przystanki')">+ Dodaj</div>
+    </div>
+    <div id="sekcja-ulubionych-start"></div>
+  </div>
+
+  <div id="widok-mapy">
+    <div class="map-overlay-bar">
+      <span>Mapa przystanków GTFS</span>
+      <span style="color: var(--accent-light); cursor: pointer;" onclick="wycentrujMape()">Moja pozycja</span>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <div id="widok-szuflada" class="wb-screen" style="display:none;">
+    <div id="szuflada-naglowek" style="margin-bottom: 6px;">
+      <h3 id="szuflada-tytul" style="margin: 0 0 8px 0; font-size: 16px;">Przystanki</h3>
+      <div class="wb-sub-tabs">
+        <div id="sub-tab-wszystkie" class="wb-sub-tab active" onclick="zmienPodzakladke('wszystkie')">Wszystkie</div>
+        <div id="sub-tab-ulubione" class="wb-sub-tab" onclick="zmienPodzakladke('ulubione')">Ulubione</div>
+        <div id="sub-tab-poblizu" class="wb-sub-tab" onclick="zmienPodzakladke('poblizu')">W pobliżu</div>
+      </div>
+    </div>
+    <input type="text" id="filtr-szuflady" class="list-search" placeholder="Szukaj przystanku...">
+    <div id="szuflada-lista"></div>
+  </div>
+
+  <div id="modal-rozklad" class="modal-backdrop" onclick="zamknijModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="modal-top">
+        <div>
+          <div id="modal-nazwa" style="font-weight: 700; font-size: 15px;">Przystanek</div>
+          <div id="modal-id" style="font-size: 11px; color: var(--text-muted);">ID: -</div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="modal-star" style="background:none; border:none; font-size:20px; cursor:pointer;" onclick="przelaczUlubionyZModala()">☆</button>
+          <button onclick="document.getElementById('modal-rozklad').style.display='none'" style="background:rgba(255,255,255,0.1); border:none; color:white; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:12px;">✕</button>
+        </div>
+      </div>
+      <div id="modal-odjazdy" class="modal-list"></div>
+    </div>
+  </div>
+
+  <div class="wb-nav">
+    <div class="wb-nav-item active" data-tab="start" onclick="przelaczZakladke('start')">
+      <span class="wb-nav-icon">🏠</span> Start
+    </div>
+    <div class="wb-nav-item" data-tab="planer" onclick="przelaczZakladke('planer')">
+      <span class="wb-nav-icon">🧭</span> Planer
+    </div>
+    <div class="wb-nav-item" data-tab="przystanki" onclick="przelaczZakladke('przystanki')">
+      <span class="wb-nav-icon">🚏</span> Przystanki
+    </div>
+    <div class="wb-nav-item" data-tab="linie" onclick="przelaczZakladke('linie')">
+      <span class="wb-nav-icon">🚌</span> Linie
+    </div>
+    <div class="wb-nav-item" data-tab="menu" onclick="przelaczZakladke('menu')">
+      <span class="wb-nav-icon">☰</span> Menu
+    </div>
+  </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  let mapa = null;
+  let wszystkiePrzystanki = [];
+  let wszystkieLinie = [];
+  let markersLayer = null;
+  let userMarker = null;
+  let aktualnyPrzystanekModal = null;
+  let mojaPozycja = null;
+  let aktualnyTrybListy = 'wszystkie';
+  const PROMIEN_METRY = 1500;
+
+  function obliczOdlegloscMetry(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function uruchomGPS() {
+    mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          zaktualizujStanGPS();
+        },
+        () => { zaktualizujStanGPS(); },
+        { enableHighAccuracy: true, timeout: 4000 }
+      );
+    } else {
+      zaktualizujStanGPS();
+    }
+  }
+
+  function zaktualizujStanGPS() {
+    const bliskie = pobierzPrzystankiWPoblizu();
+    document.getElementById('licznik-poblizu').innerText = `${bliskie.length} w promieniu 1.5km`;
+    if (mapa && mojaPozycja) {
+      if (userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+      else userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 9, fillColor: '#38bdf8', color: '#fff', weight: 3, fillOpacity: 1 }).addTo(mapa);
+    }
+  }
+
+  function wycentrujMape() {
+    if (mapa && mojaPozycja) {
+      mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
+    }
+  }
+
+  function pobierzPrzystankiWPoblizu() {
+    if (!mojaPozycja) return [];
+    return wszystkiePrzystanki.map(p => ({
+      ...p,
+      dystans: obliczOdlegloscMetry(mojaPozycja.lat, mojaPozycja.lng, p.lat, p.lng)
+    })).filter(p => p.dystans <= PROMIEN_METRY).sort((a, b) => a.dystans - b.dystans);
+  }
+
+  function pobierzUlubioneIds() {
+    try { return JSON.parse(localStorage.getItem('wherebus_ulubione') || '[]'); } catch { return []; }
+  }
+
+  function zapiszUlubioneIds(ids) {
+    localStorage.setItem('wherebus_ulubione', JSON.stringify(ids));
+    document.getElementById('licznik-ulubionych').innerText = `${ids.length} zapisanych`;
+  }
+
+  function czyUlubiony(id) { return pobierzUlubioneIds().includes(String(id)); }
+
+  function przelaczUlubiony(id, event) {
+    if (event) event.stopPropagation();
+    id = String(id);
+    let ids = pobierzUlubioneIds();
+    ids = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
+    zapiszUlubioneIds(ids);
+    renderujUlubioneNaStarcie();
+    if (document.getElementById('widok-szuflada').style.display === 'flex' && aktualnyTrybListy !== 'linie') {
+      renderujListePrzystankow();
+    }
+  }
+
+  async function startApp() {
+    zapiszUlubioneIds(pobierzUlubioneIds());
+    uruchomGPS();
+    try {
+      const [resS, resL] = await Promise.all([fetch('/api/przystanki'), fetch('/api/linie')]);
+      wszystkiePrzystanki = await resS.json();
+      wszystkieLinie = await resL.json();
+      document.getElementById('licznik-linii').innerText = `${wszystkieLinie.length} linii · ${wszystkiePrzystanki.length} przyst.`;
+      renderujUlubioneNaStarcie();
+      zaktualizujStanGPS();
+    } catch {
+      document.getElementById('licznik-poblizu').innerText = 'Błąd sieci';
+    }
+  }
+
+  async function renderujUlubioneNaStarcie() {
+    const box = document.getElementById('sekcja-ulubionych-start');
+    const ids = pobierzUlubioneIds();
+    if (ids.length === 0) {
+      box.innerHTML = `<div class="wb-stop-card" style="text-align:center; color:var(--text-muted); padding:16px; font-size:13px;">Brak ulubionych przystanków. Kliknij gwiazdkę przy przystanku, aby dodać go tutaj.</div>`;
+      return;
+    }
+    box.innerHTML = '';
+    for (const id of ids) {
+      const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
+      if (!p) continue;
+      const card = document.createElement('div');
+      card.className = 'wb-stop-card';
+      card.onclick = () => otworzRozklad(p.id);
+      card.innerHTML = `
+        <div class="wb-stop-top">
+          <div>
+            <div class="wb-stop-name">⭐ ${p.nazwa}</div>
+            <div class="wb-stop-info">ID: ${p.id} ${mojaPozycja ? '· ' + obliczOdlegloscMetry(mojaPozycja.lat, mojaPozycja.lng, p.lat, p.lng) + ' m' : ''}</div>
+          </div>
+          <span style="color:var(--accent-light); font-size:12px;">Rozkład →</span>
+        </div>`;
+      box.appendChild(card);
+    }
+  }
+
+  async function otworzRozklad(stopId) {
+    const p = wszystkiePrzystanki.find(x => String(x.id) === String(stopId));
+    if (!p) return;
+    aktualnyPrzystanekModal = p;
+    document.getElementById('modal-nazwa').innerText = p.nazwa;
+    const dist = mojaPozycja ? ` · ${obliczOdlegloscMetry(mojaPozycja.lat, mojaPozycja.lng, p.lat, p.lng)} m stąd` : '';
+    document.getElementById('modal-id').innerText = `ID: ${p.id}${dist}`;
+    document.getElementById('modal-star').innerText = czyUlubiony(p.id) ? '⭐' : '☆';
+    const lista = document.getElementById('modal-odjazdy');
+    lista.innerHTML = '<div style="color:var(--text-muted); font-size:12px; padding:10px;">Pobieranie odjazdów z rozkładu...</div>';
+    document.getElementById('modal-rozklad').style.display = 'flex';
+
+    try {
+      const res = await fetch(`/api/odjazdy/${p.id}`);
+      const odjazdy = await res.json();
+      if (!odjazdy.length) {
+        lista.innerHTML = '<div style="color:var(--text-muted); font-size:12px; padding:10px;">Brak nadchodzących kursów dzisiaj.</div>';
+        return;
+      }
+      lista.innerHTML = odjazdy.map(o => `
+        <div class="wb-stop-card" style="margin: 0; padding: 10px 12px; flex-direction:row; justify-content:space-between; align-items:center;">
+          <div>
+            <span style="background:var(--accent); color:white; padding:2px 6px; border-radius:5px; font-weight:bold; font-size:10px; margin-right:6px;">${o.linia}</span> 
+            <strong style="font-size:13px;">${o.kierunek}</strong>
+          </div>
+          <div style="text-align:right;">
+            <span style="font-weight:bold; font-size:13px;">${o.godzina.slice(0,5)}</span> 
+            <span style="background:rgba(56,176,0,0.2); color:#70e000; padding:2px 6px; border-radius:5px; font-size:10px; margin-left:4px; font-weight:700;">${o.minutDoOdjazdu} min</span>
+          </div>
+        </div>
+      `).join('');
+    } catch {
+      lista.innerHTML = '<div style="color:#ff6b6b; font-size:12px; padding:10px;">Błąd pobierania danych.</div>';
+    }
+  }
+
+  function przelaczUlubionyZModala() {
+    if (!aktualnyPrzystanekModal) return;
+    przelaczUlubiony(aktualnyPrzystanekModal.id);
+    document.getElementById('modal-star').innerText = czyUlubiony(aktualnyPrzystanekModal.id) ? '⭐' : '☆';
+  }
+
+  function zamknijModal(e) {
+    if (e.target.id === 'modal-rozklad') document.getElementById('modal-rozklad').style.display = 'none';
+  }
+
+  function przelaczZakladke(zakladka) {
+    document.querySelectorAll('.wb-nav-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.tab === zakladka);
+    });
+
+    const widokStart = document.getElementById('widok-start');
+    const widokMapy = document.getElementById('widok-mapy');
+    const widokSzuflada = document.getElementById('widok-szuflada');
+    
+    widokStart.style.display = 'none';
+    widokMapy.style.display = 'none';
+    widokSzuflada.style.display = 'none';
+
+    if (zakladka === 'start') {
+      widokStart.style.display = 'flex';
+      renderujUlubioneNaStarcie();
+    } else if (zakladka === 'mapa') {
+      widokMapy.style.display = 'flex';
+      if (!mapa) {
+        mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja ? mojaPozycja.lat : 50.7714, mojaPozycja ? mojaPozycja.lng : 16.2843], 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(mapa);
+        markersLayer = L.layerGroup().addTo(mapa);
+        wszystkiePrzystanki.forEach(p => {
+          L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1.5, fillOpacity: 1 })
+            .on('click', () => otworzRozklad(p.id)).addTo(markersLayer);
+        });
+      }
+      setTimeout(() => { if (mapa) mapa.invalidateSize(); }, 200);
+    } else if (zakladka === 'przystanki') {
+      widokSzuflada.style.display = 'flex';
+      document.getElementById('szuflada-naglowek').style.display = 'block';
+      zmienPodzakladke('wszystkie');
+    } else if (zakladka === 'poblizu') {
+      widokSzuflada.style.display = 'flex';
+      document.getElementById('szuflada-naglowek').style.display = 'block';
+      zmienPodzakladke('poblizu');
+    } else if (zakladka === 'ulubione') {
+      widokSzuflada.style.display = 'flex';
+      document.getElementById('szuflada-naglowek').style.display = 'block';
+      zmienPodzakladke('ulubione');
+    } else if (zakladka === 'linie') {
+      widokSzuflada.style.display = 'flex';
+      document.getElementById('szuflada-naglowek').style.display = 'none';
+      aktualnyTrybListy = 'linie';
+      document.getElementById('szuflada-tytul').innerText = 'Linie autobusowe';
+      document.getElementById('filtr-szuflady').style.display = 'none';
+      document.getElementById('szuflada-lista').innerHTML = `
+        <div class="wb-lines-grid">
+          ${wszystkieLinie.map(l => `<div class="wb-line-box ${l.numer==='EX'?'ex':''}" onclick="pokazWariantyLinii('${l.numer}')">${l.numer}</div>`).join('')}
+        </div>`;
+    } else if (zakladka === 'planer') {
+      widokSzuflada.style.display = 'flex';
+      document.getElementById('szuflada-naglowek').style.display = 'none';
+      document.getElementById('filtr-szuflady').style.display = 'block';
+      document.getElementById('szuflada-tytul').innerText = 'Planer podróży';
+      document.getElementById('filtr-szuflady').placeholder = 'Wpisz przystanek początkowy...';
+      document.getElementById('filtr-szuflady').value = '';
+      renderujPlaner();
+    } else if (zakladka === 'menu') {
+      widokSzuflada.style.display = 'flex';
+      document.getElementById('szuflada-naglowek').style.display = 'none';
+      document.getElementById('filtr-szuflady').style.display = 'none';
+      document.getElementById('szuflada-tytul').innerText = 'Ustawienia WhereBus';
+      document.getElementById('szuflada-lista').innerHTML = `
+        <div class="wb-stop-card">
+          <div style="font-weight:600;">WhereBus Wałbrzych</div>
+          <div class="wb-stop-info">Przystanki: ${wszystkiePrzystanki.length} | Linie: ${wszystkieLinie.length}</div>
+          <button onclick="localStorage.removeItem('wherebus_ulubione'); zapiszUlubioneIds([]); przelaczZakladke('start'); alert('Wyczyszczono ulubione!');" style="margin-top:8px; background:#d90429; color:white; border:none; padding:8px; border-radius:8px; font-weight:600; cursor:pointer; font-size:12px;">Wyczyść ulubione</button>
+        </div>`;
+    }
+  }
+
+  function zmienPodzakladke(tryb) {
+    aktualnyTrybListy = tryb;
+    document.getElementById('sub-tab-wszystkie').classList.toggle('active', tryb === 'wszystkie');
+    document.getElementById('sub-tab-ulubione').classList.toggle('active', tryb === 'ulubione');
+    document.getElementById('sub-tab-poblizu').classList.toggle('active', tryb === 'poblizu');
+
+    const filtr = document.getElementById('filtr-szuflady');
+    filtr.style.display = 'block';
+    filtr.placeholder = 'Szukaj przystanku...';
+    renderujListePrzystankow();
+  }
+
+  function renderujListePrzystankow() {
+    const q = document.getElementById('filtr-szuflady').value.toLowerCase();
+    let lista = wszystkiePrzystanki;
+
+    if (aktualnyTrybListy === 'ulubione') {
+      const ids = pobierzUlubioneIds();
+      lista = wszystkiePrzystanki.filter(p => ids.includes(String(p.id)));
+    } else if (aktualnyTrybListy === 'poblizu') {
+      lista = pobierzPrzystankiWPoblizu();
+    }
+
+    if (q) {
+      lista = lista.filter(p => p.nazwa.toLowerCase().includes(q));
+    }
+
+    const listaDiv = document.getElementById('szuflada-lista');
+    if (!lista.length) {
+      listaDiv.innerHTML = '<div style="color:var(--text-muted); padding:20px; text-align:center; font-size:13px;">Brak przystanków w tej sekcji.</div>';
+      return;
+    }
+
+    listaDiv.innerHTML = lista.slice(0, 100).map(p => {
+      const dist = p.dystans !== undefined ? p.dystans : (mojaPozycja ? obliczOdlegloscMetry(mojaPozycja.lat, mojaPozycja.lng, p.lat, p.lng) : null);
+      const distBadge = dist !== null ? `<span class="dist-badge">${dist} m</span>` : '';
+      return `
+        <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
+          <div class="wb-stop-top">
+            <div>
+              <div class="wb-stop-name">🚏 ${p.nazwa}</div>
+              <div class="wb-stop-info">ID: ${p.id} ${distBadge}</div>
+            </div>
+            <button style="background:none; border:none; font-size:18px; color:#ffd166; cursor:pointer; padding:0 4px;" onclick="przelaczUlubiony('${p.id}', event)">
+              ${czyUlubiony(p.id) ? '⭐' : '☆'}
+            </button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function pokazWariantyLinii(numer) {
+    document.getElementById('szuflada-tytul').innerText = `Linia ${numer} — Kierunki`;
+    const listaDiv = document.getElementById('szuflada-lista');
+    listaDiv.innerHTML = '<div style="color:var(--text-muted); padding:10px; font-size:12px;">Pobieranie wariantów trasy z GTFS...</div>';
+
+    try {
+      const res = await fetch(`/api/linia/${numer}/kierunki`);
+      const kierunki = await res.json();
+
+      if (!kierunki.length) {
+        listaDiv.innerHTML = `
+          <div style="margin-bottom: 8px;"><button onclick="przelaczZakladke('linie')" style="background:rgba(255,255,255,0.1); border:none; color:white; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:11px;">← Powrót do linii</button></div>
+          <div class="wb-stop-card" style="font-size:13px;">Brak zdefiniowanych wariantów w plikach GTFS dla linii ${numer}.</div>`;
+        return;
+      }
+
+      let html = `<div style="margin-bottom: 8px;"><button onclick="przelaczZakladke('linie')" style="background:rgba(255,255,255,0.1); border:none; color:white; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:11px;">← Powrót do linii</button></div>`;
+      
+      html += kierunki.map(k => `
+        <div class="wb-stop-card" onclick="pokazPrzystankiDlaWariantu('${numer}', '${k.trip_id}', '${k.headsign}')">
+          <div class="wb-stop-name">🔀 Kierunek: ${k.headsign}</div>
+          <div class="wb-stop-info">Kliknij, aby zobaczyć kolejność przystanków na trasie</div>
+        </div>
+      `).join('');
+
+      listaDiv.innerHTML = html;
+    } catch {
+      listaDiv.innerHTML = '<div style="color:#ff6b6b; padding:10px; font-size:12px;">Błąd pobierania wariantów trasy.</div>';
+    }
+  }
+
+  async function pokazPrzystankiDlaWariantu(numer, tripId, kierunekNazwa) {
+    document.getElementById('szuflada-tytul').innerText = `Linia ${numer}: ${kierunekNazwa}`;
+    const listaDiv = document.getElementById('szuflada-lista');
+    listaDiv.innerHTML = '<div style="color:var(--text-muted); padding:10px; font-size:12px;">Pobieranie przystanków trasy...</div>';
+
+    try {
+      const res = await fetch(`/api/kurs/${tripId}/przystanki`);
+      const przystankiTrasy = await res.json();
+
+      let html = `<div style="margin-bottom: 8px;"><button onclick="pokazWariantyLinii('${numer}')" style="background:rgba(255,255,255,0.1); border:none; color:white; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:11px;">← Powrót do kierunków</button></div>`;
+      
+      html += przystankiTrasy.map((p, index) => `
+        <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
+          <div class="wb-stop-top">
+            <div>
+              <div class="wb-stop-name">${index + 1}. 🚏 ${p.nazwa}</div>
+              <div class="wb-stop-info">Godzina odjazdu: ${p.arrival_time ? p.arrival_time.slice(0,5) : '--:--'}</div>
+            </div>
+            <span style="color:var(--accent-light); font-size:12px;">Rozkład →</span>
+          </div>
+        </div>
+      `).join('');
+
+      listaDiv.innerHTML = html;
+    } catch {
+      listaDiv.innerHTML = '<div style="color:#ff6b6b; padding:10px; font-size:12px;">Błąd ładowania przystanków trasy.</div>';
+    }
+  }
+
+  function renderujPlaner() {
+    const q = document.getElementById('filtr-szuflady').value.toLowerCase();
+    const res = q.length < 2 ? [] : wszystkiePrzystanki.filter(p => p.nazwa.toLowerCase().includes(q)).slice(0, 30);
+    document.getElementById('szuflada-lista').innerHTML = res.map(p => `
+      <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
+        <div class="wb-stop-name">🚏 ${p.nazwa}</div>
+        <div class="wb-stop-info" style="color:var(--accent-light);">Kliknij po odjazdy →</div>
+      </div>`).join('') || '<div style="color:var(--text-muted); padding:10px; font-size:13px;">Wpisz co najmniej 2 litery przystanku...</div>';
+  }
+
+  document.getElementById('filtr-szuflady').addEventListener('input', () => {
+    const activeTab = document.querySelector('.wb-nav-item.active');
+    if (activeTab && activeTab.dataset.tab === 'planer') {
+      renderujPlaner();
+    } else if (document.getElementById('widok-szuflada').style.display === 'flex' && document.getElementById('szuflada-naglowek').style.display !== 'none') {
+      renderujListePrzystankow();
+    }
+  });
+
+  document.getElementById('glowne-szukanie').addEventListener('input', (e) => {
+    const fraza = e.target.value;
+    if (fraza.length < 2) return;
+    przelaczZakladke('przystanki');
+    zmienPodzakladke('wszystkie');
+    document.getElementById('filtr-szuflady').value = fraza;
+    renderujListePrzystankow();
+  });
+
+  startApp();
+</script>
+</body>
+</html>
+

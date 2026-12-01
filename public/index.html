@@ -117,7 +117,6 @@
     <div class="wb-city-pill" id="tz-badge">Wałbrzych</div>
   </div>
 
-  <!-- START -->
   <div id="widok-start" class="wb-screen">
     <div class="wb-search-banner">
       <div class="wb-search-title">Wyszukaj przystanek</div>
@@ -144,7 +143,6 @@
     <div id="sekcja-ulubionych-start"></div>
   </div>
 
-  <!-- MAPA -->
   <div id="widok-mapy">
     <div class="map-overlay-bar">
       <span>Mapa przystanków</span>
@@ -153,22 +151,18 @@
     <div id="map"></div>
   </div>
 
-  <!-- PRZYSTANKI / SZUFLADA -->
   <div id="widok-szuflada" class="wb-screen" style="display:none;">
     <input type="text" id="filtr-szuflady" class="list-search" placeholder="Szukaj przystanku...">
     <div id="szuflada-lista"></div>
   </div>
 
-  <!-- LINIE -->
   <div id="widok-linie" class="wb-screen" style="display:none;">
     <div style="font-weight: 700; font-size: 16px; margin-bottom: 8px;">Dostępne linie</div>
     <div id="linie-kontener" class="wb-lines-grid"></div>
   </div>
 
-  <!-- USTAWIENIA -->
   <div id="widok-ustawienia" class="wb-screen" style="display:none;">
     <div style="font-weight: 700; font-size: 16px; margin-bottom: 4px;">Ustawienia aplikacji</div>
-
     <div class="setting-row">
       <label style="color: var(--text-muted);">Strefa czasowa (Timezone)</label>
       <select id="wybor-tz" onchange="zmienStrefeCzasowa(this.value)">
@@ -177,14 +171,12 @@
         <option value="UTC">UTC (Czas uniwersalny)</option>
       </select>
     </div>
-
     <div class="setting-row">
       <label style="color: var(--text-muted);">Lokalizacja GPS / Miasto</label>
       <button onclick="uruchomGPS()">Pobierz pozycję GPS z miasta</button>
     </div>
   </div>
 
-  <!-- MODAL ROZKŁADU -->
   <div id="modal-rozklad" class="modal-backdrop" onclick="zamknijModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -201,7 +193,6 @@
     </div>
   </div>
 
-  <!-- DOLNA NAWIGACJA -->
   <div class="wb-nav">
     <div class="wb-nav-item active" data-tab="start" onclick="przelaczZakladke('start')">
       <span class="wb-nav-icon">🏠</span> Start
@@ -230,7 +221,7 @@
   var userMarker = null;
   var aktualnyPrzystanekModal = null;
 
-  var mojaPozycja = { lat: 50.7714, lng: 16.2843 }; // Domyślnie Śródmieście Wałbrzycha
+  var mojaPozycja = { lat: 50.7714, lng: 16.2843 };
   var aktywnaStrefa = localStorage.getItem('wherebus_tz') || 'Europe/Warsaw';
 
   function zmienStrefeCzasowa(nowaTz) {
@@ -256,24 +247,8 @@
     document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
     navigator.geolocation.getCurrentPosition(
       function(pos) {
-        var userLat = pos.coords.latitude;
-        var userLng = pos.coords.longitude;
-
-        // Jeśli wczytano przystanki GTFS, dopasowujemy GPS do najbliższego przystanku w mieście
-        if (wszystkiePrzystanki.length > 0) {
-          var najblizszy = wszystkiePrzystanki.reduce(function(prev, curr) {
-            var dPrev = Math.abs(prev.lat - userLat) + Math.abs(prev.lng - userLng);
-            var dCurr = Math.abs(curr.lat - userLat) + Math.abs(curr.lng - userLng);
-            return dCurr < dPrev ? curr : prev;
-          });
-          // Jeśli użytkownik jest w rozsądnej odległości od Wałbrzycha, spinamy pozycję
-          mojaPozycja = { lat: userLat, lng: userLng };
-          document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
-        } else {
-          mojaPozycja = { lat: userLat, lng: userLng };
-          document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
-        }
-
+        mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
         if (mapa && userMarker) {
           userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
         }
@@ -434,4 +409,25 @@
         markersLayer = L.layerGroup().addTo(mapa);
         userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
         wszystkiePrzystanki.forEach(function(p) {
-          L.circleMarker([p.lat, p.lng]
+          L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1, fillOpacity: 1 })
+            .on('click', function() { otworzRozklad(p.id); }).addTo(markersLayer);
+        });
+      } else {
+        mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 14);
+        if (userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+      }
+      setTimeout(function() { if (mapa) mapa.invalidateSize(); }, 200);
+    } else if (zakladka === 'linie') {
+      document.getElementById('widok-linie').style.display = 'flex';
+      renderujListeLinii();
+    } else if (zakladka === 'ustawienia') {
+      document.getElementById('widok-ustawienia').style.display = 'flex';
+    } else if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {
+      document.getElementById('widok-szuflada').style.display = 'flex';
+      renderujListePrzystankow(zakladka);
+    }
+  }
+
+  function renderujListePrzystankow(tryb) {
+    tryb = tryb || 'przystanki';
+  

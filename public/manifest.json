@@ -1,14 +1,14 @@
 {
-  "name": "myBus Wałbrzych",
-  "short_name": "myBus",
+  "name": "WhereBus Wałbrzych",
+  "short_name": "WhereBus",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b1320",
-  "theme_color": "#0b1320",
+  "background_color": "#090d16",
+  "theme_color": "#0077b6",
   "icons": [
     {
-      "src": "icon.png",
-      "sizes": "192x192",
+      "src": "/icon.png",
+      "sizes": "512x512",
       "type": "image/png"
     }
   ]

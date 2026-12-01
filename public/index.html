@@ -240,22 +240,24 @@
   }
 
   function uruchomGPS() {
+    var statusEl = document.getElementById('licznik-poblizu');
     if (!('geolocation' in navigator)) {
-      document.getElementById('licznik-poblizu').innerText = 'Brak GPS';
+      if (statusEl) statusEl.innerText = 'Brak GPS';
       return;
     }
-    document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
+    if (statusEl) statusEl.innerText = 'Szukam GPS...';
+    
     navigator.geolocation.getCurrentPosition(
       function(pos) {
         mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        document.getElementById('licznik-poblizu').innerText = 'GPS aktywny';
+        if (statusEl) statusEl.innerText = 'GPS aktywny';
         if (mapa && userMarker) {
           userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
         }
       },
-      function() {
+      function(err) {
         mojaPozycja = { lat: 50.7714, lng: 16.2843 };
-        document.getElementById('licznik-poblizu').innerText = 'Wałbrzych (Centrum)';
+        if (statusEl) statusEl.innerText = 'Wałbrzych (Centrum)';
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -292,16 +294,23 @@
 
     zapiszUlubioneIds(pobierzUlubioneIds());
 
-    Promise.all([fetch('/api/przystanki'), fetch('/api/linie')])
-      .then(function(res) { return Promise.all([res[0].json(), res[1].json()]); })
+    fetch('/api/przystanki')
+      .then(function(res) { return res.json(); })
       .then(function(data) {
-        wszystkiePrzystanki = data[0];
-        wszystkieLinie = data[1];
+        wszystkiePrzystanki = data;
         renderujUlubioneNaStarcie();
-        renderujListeLinii();
-        uruchomGPS();
       })
-      .catch(function(e) { console.error('Błąd inicjalizacji:', e); });
+      .catch(function(e) { console.error('Błąd przystanków:', e); });
+
+    fetch('/api/linie')
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        wszystkieLinie = data;
+        renderujListeLinii();
+      })
+      .catch(function(e) { console.error('Błąd linii:', e); });
+      
+    uruchomGPS();
   }
 
   function renderujUlubioneNaStarcie() {
@@ -424,10 +433,4 @@
       document.getElementById('widok-ustawienia').style.display = 'flex';
     } else if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {
       document.getElementById('widok-szuflada').style.display = 'flex';
-      renderujListePrzystankow(zakladka);
-    }
-  }
-
-  function renderujListePrzystankow(tryb) {
-    tryb = tryb || 'przystanki';
-  
+      renderujListePrzystankow(zakla

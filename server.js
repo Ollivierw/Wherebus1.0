@@ -3,6 +3,7 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const { parse } = require('csv-parse/sync');
+const AdmZip = require('adm-zip'); // Biblioteka do obsługi ZIP
 
 const app = express();
 const PORT = process.env.PORT || 8080;
@@ -16,7 +17,21 @@ let trips = [];
 let stopTimes = [];
 
 function zaladujGTFS() {
+  const zipPath = path.join(__dirname, 'gtfs.zip');
   const gtfsDir = path.join(__dirname, 'gtfs');
+
+  // Jeśli istnieje plik zip, rozpakuj go automatycznie
+  if (fs.existsSync(zipPath)) {
+    console.log('Znaleziono gtfs.zip, rozpakowuję automatycznie...');
+    try {
+      const zip = new AdmZip(zipPath);
+      zip.extractAllTo(gtfsDir, true);
+      console.log('Rozpakowano pomyślnie do folderu:', gtfsDir);
+    } catch (e) {
+      console.error('Błąd podczas rozpakowywania gtfs.zip:', e);
+    }
+  }
+
   console.log('Szukam plików GTFS w katalogu:', gtfsDir);
 
   try {
@@ -143,3 +158,4 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
 app.listen(PORT, () => {
   console.log(`Serwer WhereBus działa na porcie ${PORT}`);
 });
+                                 

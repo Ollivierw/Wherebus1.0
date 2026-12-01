@@ -31,7 +31,7 @@
       border-bottom: 1px solid var(--border); z-index: 1002; flex-shrink: 0;
     }
     .wb-logo-area { font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; }
-    .wb-city-pill { background: var(--surface); border: 1px solid var(--border); color: white; padding: 4px 10px; border-radius: 20px; font-size: 12px; }
+    .wb-city-pill { background: var(--surface); border: 1px solid var(--border); color: white; padding: 4px 10px; border-radius: 20px; font-size: 12px; cursor: pointer; }
     .wb-screen {
       flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
       -webkit-overflow-scrolling: touch; width: 100%;
@@ -99,13 +99,15 @@
       background: var(--accent); color: white; border-radius: 8px; padding: 12px 0;
       text-align: center; font-weight: 700; font-size: 14px; cursor: pointer;
     }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .setting-row select { background: var(--bg); color: white; border: 1px solid var(--border); padding: 6px 10px; border-radius: 8px; outline: none; }
   </style>
 </head>
 <body>
 <div id="app">
   <div class="wb-header">
     <div class="wb-logo-area">📍 WhereBus</div>
-    <div class="wb-city-pill" id="tz-badge">Wałbrzych</div>
+    <div class="wb-city-pill" onclick="przelaczZakladke('ustawienia')" id="tz-badge">⚙️ Ustawienia czasowe</div>
   </div>
 
   <div id="widok-start" class="wb-screen">
@@ -121,7 +123,7 @@
       <div class="wb-tile" onclick="przelaczZakladke('poblizu')">
         <div class="wb-tile-icon">📍</div>
         <div class="wb-tile-title">W pobliżu</div>
-        <div class="wb-tile-sub" id="licznik-poblizu">Inicjalizacja GPS...</div>
+        <div class="wb-tile-sub" id="licznik-poblizu">Wałbrzych</div>
       </div>
       <div class="wb-tile" onclick="przelaczZakladke('ulubione')">
         <div class="wb-tile-icon" style="color: #ffd166;">⭐</div>
@@ -137,7 +139,7 @@
   <div id="widok-mapy">
     <div class="map-overlay-bar">
       <span>Mapa przystanków</span>
-      <span style="color: var(--accent-light); cursor: pointer;" onclick="wycentrujMape()">Moja pozycja</span>
+      <span style="color: var(--accent-light); cursor: pointer;" onclick="wycentrujMape()">Środek (Wałbrzych)</span>
     </div>
     <div id="map"></div>
   </div>
@@ -145,6 +147,23 @@
   <div id="widok-szuflada" class="wb-screen" style="display:none;">
     <input type="text" id="filtr-szuflady" class="list-search" placeholder="Szukaj przystanku...">
     <div id="szuflada-lista"></div>
+  </div>
+
+  <div id="widok-ustawienia" class="wb-screen" style="display:none;">
+    <div style="font-weight: 700; font-size: 16px; margin-bottom: 6px;">Ustawienia aplikacji</div>
+    <div class="setting-row">
+      <span>Strefa czasowa (Timezone):</span>
+      <select id="wybor-tz" onchange="zmieńStrefęCzasową(this.value)">
+        <option value="Europe/Warsaw">Polska (Warszawa / Wałbrzych)</option>
+        <option value="UTC">UTC (Uniwersalny)</option>
+        <option value="Europe/London">Londyn</option>
+        <option value="Europe/Berlin">Berlin</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <span>Wymuś lokalizację GPS na Wałbrzych:</span>
+      <button onclick="wymusWalbrzych()" style="background:var(--accent); color:white; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:12px;">Resetuj GPS</button>
+    </div>
   </div>
 
   <div id="modal-rozklad" class="modal-backdrop" onclick="zamknijModal(event)">
@@ -173,8 +192,8 @@
     <div class="wb-nav-item" data-tab="mapa" onclick="przelaczZakladke('mapa')">
       <span class="wb-nav-icon">🗺️</span> Mapa
     </div>
-    <div class="wb-nav-item" data-tab="linie" onclick="przelaczZakladke('linie')">
-      <span class="wb-nav-icon">🚌</span> Linie
+    <div class="wb-nav-item" data-tab="ustawienia" onclick="przelaczZakladke('ustawienia')">
+      <span class="wb-nav-icon">⚙️</span> Ustawienia
     </div>
   </div>
 </div>
@@ -187,9 +206,25 @@
   let markersLayer = null;
   let userMarker = null;
   let aktualnyPrzystanekModal = null;
-  let mojaPozycja = { lat: 50.7714, lng: 16.2843 }; // Domyślnie Wałbrzych
+  
+  // Domyślny środek Wałbrzycha (niezawodny fallback)
+  let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
 
-  const userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Warsaw';
+  // Pobieramy strefę z pamięci przeglądarki lub domyślnie Polska
+  let aktywnaStrefa = localStorage.getItem('wherebus_tz') || 'Europe/Warsaw';
+  document.getElementById('wybor-tz').value = aktywnaStrefa;
+
+  function zmieńStrefęCzasową(nowaTz) {
+    aktywnaStrefa = nowaTz;
+    localStorage.setItem('wherebus_tz', nowaTz);
+    alert(`Zmieniono strefę czasową na: ${nowaTz}`);
+  }
+
+  function wymusWalbrzych() {
+    mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+    document.getElementById('licznik-poblizu').innerText = 'Wałbrzych (zablokowany)';
+    alert('Przywrócono domyślną lokalizację Wałbrzycha!');
+  }
 
   function obliczOdlegloscMetry(lat1, lon1, lat2, lon2) {
     const R = 6371000;
@@ -201,34 +236,8 @@
     return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 
-  function inicjujGPS() {
-    if ('geolocation' in navigator) {
-      document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          document.getElementById('licznik-poblizu').innerText = `GPS aktywny`;
-          if (mapa && userMarker) {
-            userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
-          }
-        },
-        (err) => {
-          console.warn('GPS niedostępny, używam Wałbrzycha:', err);
-          document.getElementById('licznik-poblizu').innerText = `Wałbrzych (domyślnie)`;
-        },
-        { 
-          enableHighAccuracy: true, 
-          timeout: 10000, 
-          maximumAge: 0 
-        }
-      );
-    } else {
-      document.getElementById('licznik-poblizu').innerText = 'Brak GPS';
-    }
-  }
-
   function wycentrujMape() {
-    if (mapa) mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
+    if (mapa) mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 14);
   }
 
   function pobierzUlubioneIds() {
@@ -253,7 +262,6 @@
 
   async function startApp() {
     zapiszUlubioneIds(pobierzUlubioneIds());
-    inicjujGPS();
     try {
       const [resS, resL] = await Promise.all([fetch('/api/przystanki'), fetch('/api/linie')]);
       wszystkiePrzystanki = await resS.json();
@@ -302,14 +310,14 @@
     try {
       const now = new Date();
       const localTime = now.toLocaleTimeString('pl-PL', {
-        timeZone: userTimeZone,
+        timeZone: aktywnaStrefa,
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
         hour12: false
       });
 
-      const res = await fetch(`/api/odjazdy/${p.id}?tz=${encodeURIComponent(userTimeZone)}&time=${encodeURIComponent(localTime)}`);
+      const res = await fetch(`/api/odjazdy/${p.id}?tz=${encodeURIComponent(aktywnaStrefa)}&time=${encodeURIComponent(localTime)}`);
       const odjazdy = await res.json();
       if (!odjazdy.length) {
         lista.innerHTML = '<div style="color:var(--text-muted); font-size:12px; padding:10px;">Brak nadchodzących kursów.</div>';
@@ -350,10 +358,12 @@
     const start = document.getElementById('widok-start');
     const mapaDiv = document.getElementById('widok-mapy');
     const szuflada = document.getElementById('widok-szuflada');
+    const ustawienia = document.getElementById('widok-ustawienia');
 
     start.style.display = 'none';
     mapaDiv.style.display = 'none';
     szuflada.style.display = 'none';
+    ustawienia.style.display = 'none';
 
     if (zakladka === 'start') {
       start.style.display = 'flex';
@@ -361,19 +371,17 @@
     } else if (zakladka === 'mapa') {
       mapaDiv.style.display = 'flex';
       if (!mapa) {
-        mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 15);
+        mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
         markersLayer = L.layerGroup().addTo(mapa);
-        userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
         wszystkiePrzystanki.forEach(p => {
           L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1, fillOpacity: 1 })
             .on('click', () => otworzRozklad(p.id)).addTo(markersLayer);
         });
-      } else {
-        mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
-        if (userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
       }
       setTimeout(() => { if (mapa) mapa.invalidateSize(); }, 200);
+    } else if (zakladka === 'ustawienia') {
+      ustawienia.style.display = 'flex';
     } else if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {
       szuflada.style.display = 'flex';
       renderujListePrzystankow(zakladka);
@@ -397,7 +405,7 @@
       const ids = pobierzUlubioneIds();
       lista = lista.filter(p => ids.includes(String(p.id)));
     } else if (tryb === 'poblizu') {
-      lista = lista.filter(p => p.dystans <= 1500).sort((a, b) => a.dystans - b.dystans);
+      lista = lista.sort((a, b) => a.dystans - b.dystans);
     }
 
     if (q) lista = lista.filter(p => p.nazwa.toLowerCase().includes(q));
@@ -412,7 +420,7 @@
         <div class="wb-stop-top">
           <div>
             <div class="wb-stop-name">🚏 ${p.nazwa}</div>
-            <div class="wb-stop-info">ID: ${p.id} · ${p.dystans} m</div>
+            <div class="wb-stop-info">ID: ${p.id} · ${p.dystans} m od centrum Wałbrzycha</div>
           </div>
           <button style="background:none; border:none; font-size:18px; color:#ffd166; cursor:pointer;" onclick="przelaczUlubiony('${p.id}', event)">
             ${czyUlubiony(p.id) ? '⭐' : '☆'}
@@ -427,11 +435,4 @@
     if (e.target.value.length >= 2) {
       przelaczZakladke('przystanki');
       document.getElementById('filtr-szuflady').value = e.target.value;
-      renderujListePrzystankow();
-    }
-  });
-
-  startApp();
-</script>
-</body>
-</html>
+      renderujListePrzystan

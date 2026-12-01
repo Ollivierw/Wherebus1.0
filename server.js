@@ -5,12 +5,12 @@ const path = require('path');
 const { parse } = require('csv-parse/sync');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8080;
 
 app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Wczytywanie statycznych danych GTFS do pamięci przy starcie serwera
+// Zmienne na dane GTFS
 let stops = [];
 let routes = [];
 let trips = [];
@@ -18,51 +18,68 @@ let stopTimes = [];
 
 function zaladujGTFS() {
   const gtfsDir = path.join(__dirname, 'gtfs');
+  console.log('Szukam plików GTFS w katalogu:', gtfsDir);
+
   try {
-    if (fs.existsSync(path.join(gtfsDir, 'stops.txt'))) {
-      stops = parse(fs.readFileSync(path.join(gtfsDir, 'stops.txt'), 'utf-8'), {
+    const stopsPath = path.join(gtfsDir, 'stops.txt');
+    if (fs.existsSync(stopsPath)) {
+      stops = parse(fs.readFileSync(stopsPath, 'utf-8'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true
+      });
+      console.log(`Załadowano przystanków: ${stops.length}`);
+    } else {
+      console.error('BŁĄD: Nie znaleziono pliku stops.txt w ścieżce:', stopsPath);
+    }
+
+    const routesPath = path.join(gtfsDir, 'routes.txt');
+    if (fs.existsSync(routesPath)) {
+      routes = parse(fs.readFileSync(routesPath, 'utf-8'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true
+      });
+      console.log(`Załadowano linii: ${routes.length}`);
+    } else {
+      console.error('BŁĄD: Nie znaleziono pliku routes.txt w ścieżce:', routesPath);
+    }
+
+    const tripsPath = path.join(gtfsDir, 'trips.txt');
+    if (fs.existsSync(tripsPath)) {
+      trips = parse(fs.readFileSync(tripsPath, 'utf-8'), {
         columns: true,
         skip_empty_lines: true,
         trim: true
       });
     }
-    if (fs.existsSync(path.join(gtfsDir, 'routes.txt'))) {
-      routes = parse(fs.readFileSync(path.join(gtfsDir, 'routes.txt'), 'utf-8'), {
+
+    const stopTimesPath = path.join(gtfsDir, 'stop_times.txt');
+    if (fs.existsSync(stopTimesPath)) {
+      stopTimes = parse(fs.readFileSync(stopTimesPath, 'utf-8'), {
         columns: true,
         skip_empty_lines: true,
         trim: true
       });
+      console.log(`Załadowano czasów odjazdów: ${stopTimes.length}`);
     }
-    if (fs.existsSync(path.join(gtfsDir, 'trips.txt'))) {
-      trips = parse(fs.readFileSync(path.join(gtfsDir, 'trips.txt'), 'utf-8'), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true
-      });
-    }
-    if (fs.existsSync(path.join(gtfsDir, 'stop_times.txt'))) {
-      stopTimes = parse(fs.readFileSync(path.join(gtfsDir, 'stop_times.txt'), 'utf-8'), {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true
-      });
-    }
-    console.log(`Załadowano GTFS: ${stops.length} przystanków, ${routes.length} linii.`);
+
   } catch (err) {
-    console.error('Błąd ładowania plików GTFS:', err);
+    console.error('Krytyczny błąd podczas parsowania plików GTFS:', err);
   }
 }
 
+// Uruchomienie ładowania danych przy starcie
 zaladujGTFS();
 
 // Pomocnicza funkcja konwertująca "HH:MM:SS" na sekundy od północy
 function czasNaSekundy(timeStr) {
   if (!timeStr) return 0;
-  const [h, m, s] = timeStr.split(':').map(Number);
-  return (h || 0) * 3600 + (m || 0) * 60 + (s || 0);
+  const parts = timeStr.split(':').map(Number);
+  return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
 }
 
-// Endpoint: Lista przystanków
+// API: Lista przystanków
 app.get('/api/przystanki', (req, res) => {
   const lista = stops.map(s => ({
     id: s.stop_id,
@@ -73,7 +90,7 @@ app.get('/api/przystanki', (req, res) => {
   res.json(lista);
 });
 
-// Endpoint: Lista linii
+// API: Lista linii
 app.get('/api/linie', (req, res) => {
   const lista = routes.map(r => ({
     id: r.route_id,
@@ -83,12 +100,11 @@ app.get('/api/linie', (req, res) => {
   res.json(lista);
 });
 
-// Endpoint: Najbliższe odjazdy dla przystanku z uwzględnieniem Timezone użytkownika
+// API: Odjazdy dla przystanku
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
   const userTimeZone = req.query.tz || 'Europe/Warsaw';
 
-  // Pobierz aktualną godzinę z parametru klienta lub wylicz według strefy czasowej użytkownika
   let aktualnaGodzina = req.query.time;
   if (!aktualnaGodzina) {
     aktualnaGodzina = new Date().toLocaleTimeString('pl-PL', {
@@ -102,7 +118,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
 
   const terazSekundy = czasNaSekundy(aktualnaGodzina);
 
-  // Mapowanie kursów i linii dla szybkiego dostępu
   const tripsMap = new Map(trips.map(t => [t.trip_id, t]));
   const routesMap = new Map(routes.map(r => [r.route_id, r]));
 
@@ -111,7 +126,7 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
     .map(st => {
       const sekundyOdjazdu = czasNaSekundy(st.departure_time);
       const roznicaSekund = sekundyOdjazdu - terazSekundy;
-      if (roznicaSekund < -60) return null; // Pomijamy odjazdy starsze niż 1 minuta
+      if (roznicaSekund < -60) return null;
 
       const trip = tripsMap.get(st.trip_id);
       const route = trip ? routesMap.get(trip.route_id) : null;

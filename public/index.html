@@ -31,7 +31,7 @@
       border-bottom: 1px solid var(--border); z-index: 1002; flex-shrink: 0;
     }
     .wb-logo-area { font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; }
-    .wb-city-pill { background: var(--surface); border: 1px solid var(--border); color: white; padding: 4px 10px; border-radius: 20px; font-size: 12px; cursor: pointer; }
+    .wb-city-pill { background: var(--surface); border: 1px solid var(--border); color: white; padding: 4px 10px; border-radius: 20px; font-size: 12px; }
     .wb-screen {
       flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
       -webkit-overflow-scrolling: touch; width: 100%;
@@ -94,26 +94,30 @@
       background: rgba(19, 28, 46, 0.9); padding: 8px 12px; border-radius: 8px;
       border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-size: 12px;
     }
+    .wb-lines-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .wb-line-box {
+      background: var(--accent); color: white; border-radius: 8px; padding: 12px 0;
+      text-align: center; font-weight: 700; font-size: 14px; cursor: pointer;
+    }
     .setting-row {
       background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px;
+      padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; margin-bottom: 8px;
     }
     .setting-row select, .setting-row button {
       background: var(--bg); color: white; border: 1px solid var(--border);
       padding: 10px 12px; border-radius: 8px; outline: none; font-size: 13px; width: 100%;
     }
-    .setting-row button {
-      background: var(--accent); border: none; font-weight: 600; cursor: pointer;
-    }
+    .setting-row button { background: var(--accent); border: none; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
 <div id="app">
   <div class="wb-header">
     <div class="wb-logo-area">📍 WhereBus</div>
-    <div class="wb-city-pill" onclick="przelaczZakladke('ustawienia')" id="tz-badge">⚙️ Ustawienia</div>
+    <div class="wb-city-pill" id="tz-badge">Wałbrzych</div>
   </div>
 
+  <!-- START -->
   <div id="widok-start" class="wb-screen">
     <div class="wb-search-banner">
       <div class="wb-search-title">Wyszukaj przystanek</div>
@@ -140,6 +144,7 @@
     <div id="sekcja-ulubionych-start"></div>
   </div>
 
+  <!-- MAPA -->
   <div id="widok-mapy">
     <div class="map-overlay-bar">
       <span>Mapa przystanków</span>
@@ -148,39 +153,46 @@
     <div id="map"></div>
   </div>
 
+  <!-- LISTA / SZUFLADA -->
   <div id="widok-szuflada" class="wb-screen" style="display:none;">
     <input type="text" id="filtr-szuflady" class="list-search" placeholder="Szukaj przystanku...">
     <div id="szuflada-lista"></div>
   </div>
 
+  <!-- LINIE -->
+  <div id="widok-linie" class="wb-screen" style="display:none;">
+    <div style="font-weight: 700; font-size: 16px; margin-bottom: 4px;">Dostępne linie</div>
+    <div id="linie-lista- kontener"></div>
+  </div>
+
+  <!-- USTAWIENIA -->
   <div id="widok-ustawienia" class="wb-screen" style="display:none;">
-    <div style="font-weight: 700; font-size: 16px;">Ustawienia</div>
+    <div style="font-weight: 700; font-size: 16px; margin-bottom: 4px;">Ustawienia aplikacji</div>
 
     <div class="setting-row">
-      <label for="wybor-tz" style="color: var(--text-muted);">Strefa czasowa (Timezone)</label>
+      <label style="color: var(--text-muted);">Strefa czasowa (Timezone)</label>
       <select id="wybor-tz" onchange="zmienStrefeCzasowa(this.value)">
         <option value="Europe/Warsaw">Polska (Europe/Warsaw)</option>
         <option value="Europe/Berlin">Niemcy (Europe/Berlin)</option>
         <option value="Europe/Prague">Czechy (Europe/Prague)</option>
-        <option value="Europe/London">Wielka Brytania (Europe/London)</option>
         <option value="UTC">UTC (Czas uniwersalny)</option>
       </select>
     </div>
 
     <div class="setting-row">
-      <label for="wybor-dzielnicy" style="color: var(--text-muted);">Punkt odniesienia dla „W pobliżu”</label>
+      <label style="color: var(--text-muted);">Punkt odniesienia dla odległości</label>
       <select id="wybor-dzielnicy" onchange="ustawPunktOdniesienia(this.value)">
-        <option value="gps">Automatyczny GPS telefonu</option>
         <option value="centrum">Wałbrzych – Śródmieście (Pl. Grunwaldzki)</option>
         <option value="piaskowa">Wałbrzych – Piaskowa Góra</option>
         <option value="podzamcze">Wałbrzych – Podzamcze</option>
         <option value="sobiescin">Wałbrzych – Sobięcin</option>
-        <option value="biały">Wałbrzych – Biały Kamień</option>
+        <option value="bialy">Wałbrzych – Biały Kamień</option>
       </select>
-      <button onclick="odswiezGPS()">Odśwież lokalizację GPS</button>
+      <button onclick="odswiezGPS()">Próbuj pobrać GPS</button>
     </div>
   </div>
 
+  <!-- MODAL ROZKŁADU -->
   <div id="modal-rozklad" class="modal-backdrop" onclick="zamknijModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -197,6 +209,7 @@
     </div>
   </div>
 
+  <!-- DOLNA NAWIGACJA -->
   <div class="wb-nav">
     <div class="wb-nav-item active" data-tab="start" onclick="przelaczZakladke('start')">
       <span class="wb-nav-icon">🏠</span> Start
@@ -206,6 +219,9 @@
     </div>
     <div class="wb-nav-item" data-tab="mapa" onclick="przelaczZakladke('mapa')">
       <span class="wb-nav-icon">🗺️</span> Mapa
+    </div>
+    <div class="wb-nav-item" data-tab="linie" onclick="przelaczZakladke('linie')">
+      <span class="wb-nav-icon">🚌</span> Linie
     </div>
     <div class="wb-nav-item" data-tab="ustawienia" onclick="przelaczZakladke('ustawienia')">
       <span class="wb-nav-icon">⚙️</span> Ustawienia
@@ -232,20 +248,17 @@
 
   var mojaPozycja = { lat: 50.7714, lng: 16.2843 };
   var aktywnaStrefa = localStorage.getItem('wherebus_tz') || 'Europe/Warsaw';
-  var trybLokalizacji = localStorage.getItem('wherebus_loc_mode') || 'gps';
+  var trybLokalizacji = localStorage.getItem('wherebus_loc_mode') || 'centrum';
 
   function zmienStrefeCzasowa(nowaTz) {
     aktywnaStrefa = nowaTz;
     localStorage.setItem('wherebus_tz', nowaTz);
-    document.getElementById('tz-badge').innerText = '⚙️ ' + nowaTz.split('/')[1];
   }
 
   function ustawPunktOdniesienia(tryb) {
     trybLokalizacji = tryb;
     localStorage.setItem('wherebus_loc_mode', tryb);
-    if (tryb === 'gps') {
-      odswiezGPS();
-    } else if (PUNKTY_WALBRZYCH[tryb]) {
+    if (PUNKTY_WALBRZYCH[tryb]) {
       mojaPozycja = { lat: PUNKTY_WALBRZYCH[tryb].lat, lng: PUNKTY_WALBRZYCH[tryb].lng };
       document.getElementById('licznik-poblizu').innerText = PUNKTY_WALBRZYCH[tryb].nazwa;
       if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
@@ -253,10 +266,7 @@
   }
 
   function odswiezGPS() {
-    if (!('geolocation' in navigator)) {
-      document.getElementById('licznik-poblizu').innerText = 'Brak GPS';
-      return;
-    }
+    if (!('geolocation' in navigator)) return;
     document.getElementById('licznik-poblizu').innerText = 'Szukam GPS...';
     navigator.geolocation.getCurrentPosition(
       function(pos) {
@@ -265,10 +275,9 @@
         if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
       },
       function() {
-        mojaPozycja = { lat: 50.7714, lng: 16.2843 };
         document.getElementById('licznik-poblizu').innerText = 'Wałbrzych';
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   }
 
@@ -322,8 +331,9 @@
         wszystkiePrzystanki = data[0];
         wszystkieLinie = data[1];
         renderujUlubioneNaStarcie();
+        renderujListeLinii();
       })
-      .catch(function(e) { console.error('Blad pobierania:', e); });
+      .catch(function(e) { console.error('Błąd pobierania:', e); });
   }
 
   function renderujUlubioneNaStarcie() {
@@ -343,6 +353,19 @@
       card.innerHTML = '<div class="wb-stop-top"><div><div class="wb-stop-name">⭐ ' + p.nazwa + '</div></div><span style="color:var(--accent-light); font-size:12px;">Rozkład →</span></div>';
       box.appendChild(card);
     });
+  }
+
+  function renderujListeLinii() {
+    var kontener = document.getElementById('linie-lista- kontener');
+    if (!kontener) kontener = document.getElementById('widok-linie');
+    if (!wszystkieLinie.length) {
+      kontener.innerHTML = '<div style="color:var(--text-muted); text-align:center; padding:20px;">Brak linii.</div>';
+      return;
+    }
+    kontener.innerHTML = '<div style="font-weight: 700; font-size: 16px; margin-bottom: 8px;">Dostępne linie</div><div class="wb-lines-grid">' +
+      wszystkieLinie.map(function(l) {
+        return '<div class="wb-line-box" onclick="alert(\'Linia ' + l.numer + '\')">' + l.numer + '</div>';
+      }).join('') + '</div>';
   }
 
   function otworzRozklad(stopId) {
@@ -404,22 +427,5 @@
     document.getElementById('widok-start').style.display = 'none';
     document.getElementById('widok-mapy').style.display = 'none';
     document.getElementById('widok-szuflada').style.display = 'none';
-    document.getElementById('widok-ustawienia').style.display = 'none';
-
-    if (zakladka === 'start') {
-      document.getElementById('widok-start').style.display = 'flex';
-      renderujUlubioneNaStarcie();
-    } else if (zakladka === 'mapa') {
-      document.getElementById('widok-mapy').style.display = 'flex';
-      if (!mapa) {
-        mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
-        markersLayer = L.layerGroup().addTo(mapa);
-        userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
-        wszystkiePrzystanki.forEach(function(p) {
-          L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1, fillOpacity: 1 })
-            .on('click', function() { otworzRozklad(p.id); }).addTo(markersLayer);
-        });
-      }
-      setTimeout(function() { if (mapa) mapa.invalidateSize(); }, 200);
-    } else if (zakladka === 'ustaw
+    document.getElementById('widok-linie').style.display = 'none';
+    document.getElementById('widok-ustawienia').style.display 

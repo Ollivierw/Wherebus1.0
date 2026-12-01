@@ -15,6 +15,8 @@ let stops = [];
 let routes = [];
 let trips = [];
 let stopTimes = [];
+let calendar = [];
+let calendarDates = [];
 
 function zaladujGTFS() {
   const zipPath = path.join(__dirname, 'gtfs.zip');
@@ -30,25 +32,17 @@ function zaladujGTFS() {
   }
 
   try {
-    const stopsPath = path.join(gtfsDir, 'stops.txt');
-    if (fs.existsSync(stopsPath)) {
-      stops = parse(fs.readFileSync(stopsPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-    }
+    const wczytajPlik = (nazwa) => {
+      const p = path.join(gtfsDir, nazwa);
+      return fs.existsSync(p) ? parse(fs.readFileSync(p, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true }) : [];
+    };
 
-    const routesPath = path.join(gtfsDir, 'routes.txt');
-    if (fs.existsSync(routesPath)) {
-      routes = parse(fs.readFileSync(routesPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-    }
-
-    const tripsPath = path.join(gtfsDir, 'trips.txt');
-    if (fs.existsSync(tripsPath)) {
-      trips = parse(fs.readFileSync(tripsPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-    }
-
-    const stopTimesPath = path.join(gtfsDir, 'stop_times.txt');
-    if (fs.existsSync(stopTimesPath)) {
-      stopTimes = parse(fs.readFileSync(stopTimesPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-    }
+    stops = wczytajPlik('stops.txt');
+    routes = wczytajPlik('routes.txt');
+    trips = wczytajPlik('trips.txt');
+    stopTimes = wczytajPlik('stop_times.txt');
+    calendar = wczytajPlik('calendar.txt');
+    calendarDates = wczytajPlik('calendar_dates.txt');
   } catch (err) {
     console.error('Błąd GTFS:', err);
   }
@@ -62,6 +56,29 @@ function czasNaSekundy(timeStr) {
   if (!timeStr) return 0;
   const parts = timeStr.split(':').map(Number);
   return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
+}
+
+// Określanie typu dnia na podstawie daty (roboczy, sobota, niedziela/święto)
+function pobierzTypDnia(dataStr) {
+  const d = dataStr ? new Date(dataStr) : new Date();
+  const dzienTygodnia = d.getDay(); // 0 = niedziela, 1-5 = robocze, 6 = sobota
+  if (dzienTygodnia === 0) return 'niedziela';
+  if (dzienTygodnia === 6) return 'sobota';
+  return 'roboczy';
+}
+
+function sprawdzServiceIdDlaDnia(serviceId, typDnia) {
+  const cal = calendar.find(c => c.service_id === serviceId);
+  if (!cal) return true; // Jeśli brak kalendarza, traktuj jako dostępny
+
+  if (typDnia === 'roboczy') {
+    return cal.monday === '1' || cal.tuesday === '1' || cal.wednesday === '1' || cal.thursday === '1' || cal.friday === '1';
+  } else if (typDnia === 'sobota') {
+    return cal.saturday === '1';
+  } else if (typDnia === 'niedziela') {
+    return cal.sunday === '1';
+  }
+  return true;
 }
 
 app.get('/api/przystanki', (req, res) => {
@@ -81,10 +98,10 @@ app.get('/api/linie', (req, res) => {
   })));
 });
 
-// Endpoint z deduplikacją dla odjazdów z przystanku
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
   const userTimeZone = req.query.tz || 'Europe/Warsaw';
+  const typDnia = pobierzTypDnia(req.query.date);
 
   let aktualnaGodzina = req.query.time;
   if (!aktualnaGodzina) {
@@ -104,16 +121,21 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   const suroweOdjazdy = stopTimes
     .filter(st => String(st.stop_id) === String(stopId))
     .map(st => {
+      const trip = tripsMap.get(st.trip_id);
+      if (!trip) return null;
+
+      // Sprawdzenie kalendarza dla danego dnia
+      if (!sprawdzServiceIdDlaDnia(trip.service_id, typDnia)) return null;
+
       const sekundyOdjazdu = czasNaSekundy(st.departure_time);
       const roznicaSekund = sekundyOdjazdu - terazSekundy;
       if (roznicaSekund < -60) return null;
 
-      const trip = tripsMap.get(st.trip_id);
-      const route = trip ? routesMap.get(trip.route_id) : null;
+      const route = routesMap.get(trip.route_id);
 
       return {
         linia: route ? (route.route_short_name || route.route_id) : '?',
-        kierunek: trip ? trip.trip_headsign : 'Kierunek nieznany',
+        kierunek: trip.trip_headsign || 'Kierunek nieznany',
         godzina: st.departure_time,
         minutDoOdjazdu: Math.max(0, Math.round(roznicaSekund / 60)),
         sekundyOdjazdu
@@ -121,7 +143,7 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
     })
     .filter(Boolean);
 
-  // Usuwanie duplikatów (ta sama linia, ten sam kierunek i dokładnie ta sama godzina odjazdu)
+  // Usuwanie duplikatów
   const unikalneMap = new Map();
   suroweOdjazdy.forEach(o => {
     const klucz = `${o.linia}-${o.kierunek}-${o.godzina}`;
@@ -137,7 +159,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   res.json(nadchodzace);
 });
 
-// Nowy endpoint: rozkład dla konkretnej linii
 app.get('/api/linia/:routeId', (req, res) => {
   const routeId = req.params.routeId;
   const tripIds = new Set(trips.filter(t => String(t.route_id) === String(routeId)).map(t => t.trip_id));

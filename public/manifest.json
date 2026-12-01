@@ -1,10 +1,13 @@
 {
-  "name": "WhereBus Wałbrzych",
+  "id": "/?source=pwa",
+  "name": "WhereBus",
   "short_name": "WhereBus",
+  "description": "Nowoczesna aplikacja PWA dla transportu publicznego w Wałbrzychu. Sprawdzaj rozkłady jazdy na żywo, lokalizację GPS przystanków i najbliższe odjazdy w mgnieniu oka!",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#090d16",
-  "theme_color": "#0077b6",
+  "theme_color": "#090d16",
   "icons": [
     {
       "src": "/file_00000000b1ec8210a558cdbe732d5750.png",

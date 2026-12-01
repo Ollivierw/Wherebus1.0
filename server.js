@@ -1,162 +1,136 @@
 const express = require('express');
 const cors = require('cors');
-const AdmZip = require('adm-zip');
-const { parse } = require('csv-parse/sync');
 const fs = require('fs');
+const path = require('path');
+const { parse } = require('csv-parse/sync');
 
 const app = express();
-app.use(cors());
-app.use(express.static('public'));
+const PORT = process.env.PORT || 3000;
 
-let przystanki = [];
-let linie = [];
-let stopTimes = [];
-let trips = [];
+app.use(cors());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Wczytywanie statycznych danych GTFS do pamięci przy starcie serwera
+let stops = [];
 let routes = [];
+let trips = [];
+let stopTimes = [];
 
 function zaladujGTFS() {
-  if (!fs.existsSync('./gtfs.zip')) {
-    console.log('Brak pliku gtfs.zip w katalogu projektu!');
-    return;
-  }
-  
+  const gtfsDir = path.join(__dirname, 'gtfs');
   try {
-    console.log('Wczytywanie danych GTFS...');
-    const zip = new AdmZip('./gtfs.zip');
-    
-    if (zip.getEntry('stops.txt')) {
-      const stopsCsv = zip.readAsText('stops.txt');
-      const rawStops = parse(stopsCsv, { columns: true, skip_empty_lines: true });
-      przystanki = rawStops.map(s => ({
-        id: s.stop_id,
-        nazwa: s.stop_name,
-        lat: parseFloat(s.stop_lat),
-        lng: parseFloat(s.stop_lon)
-      })).filter(s => !isNaN(s.lat) && !isNaN(s.lng));
-    }
-
-    if (zip.getEntry('routes.txt')) {
-      const routesCsv = zip.readAsText('routes.txt');
-      routes = parse(routesCsv, { columns: true, skip_empty_lines: true });
-      
-      // Deduplikacja linii po numerze
-      const unikalneLinieMap = new Map();
-      routes.forEach(r => {
-        const numer = r.route_short_name || r.route_id;
-        if (!unikalneLinieMap.has(numer)) {
-          unikalneLinieMap.set(numer, {
-            id: r.route_id,
-            numer: numer,
-            opis: r.route_long_name || ''
-          });
-        }
+    if (fs.existsSync(path.join(gtfsDir, 'stops.txt'))) {
+      stops = parse(fs.readFileSync(path.join(gtfsDir, 'stops.txt'), 'utf-8'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true
       });
-      linie = Array.from(unikalneLinieMap.values());
     }
-
-    if (zip.getEntry('trips.txt')) {
-      const tripsCsv = zip.readAsText('trips.txt');
-      trips = parse(tripsCsv, { columns: true, skip_empty_lines: true });
+    if (fs.existsSync(path.join(gtfsDir, 'routes.txt'))) {
+      routes = parse(fs.readFileSync(path.join(gtfsDir, 'routes.txt'), 'utf-8'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true
+      });
     }
-
-    if (zip.getEntry('stop_times.txt')) {
-      const timesCsv = zip.readAsText('stop_times.txt');
-      stopTimes = parse(timesCsv, { columns: true, skip_empty_lines: true });
+    if (fs.existsSync(path.join(gtfsDir, 'trips.txt'))) {
+      trips = parse(fs.readFileSync(path.join(gtfsDir, 'trips.txt'), 'utf-8'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true
+      });
     }
-
-    console.log(`Załadowano: ${przystanki.length} przystanków, ${linie.length} unikalnych linii.`);
+    if (fs.existsSync(path.join(gtfsDir, 'stop_times.txt'))) {
+      stopTimes = parse(fs.readFileSync(path.join(gtfsDir, 'stop_times.txt'), 'utf-8'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true
+      });
+    }
+    console.log(`Załadowano GTFS: ${stops.length} przystanków, ${routes.length} linii.`);
   } catch (err) {
-    console.log('Błąd parsowania GTFS:', err.message);
+    console.error('Błąd ładowania plików GTFS:', err);
   }
 }
 
 zaladujGTFS();
 
-app.get('/api/przystanki', (req, res) => res.json(przystanki));
-app.get('/api/linie', (req, res) => res.json(linie));
+// Pomocnicza funkcja konwertująca "HH:MM:SS" na sekundy od północy
+function czasNaSekundy(timeStr) {
+  if (!timeStr) return 0;
+  const [h, m, s] = timeStr.split(':').map(Number);
+  return (h || 0) * 3600 + (m || 0) * 60 + (s || 0);
+}
 
-app.get('/api/linia/:numer/kierunki', (req, res) => {
-  const numerLinii = req.params.numer;
-  const route = routes.find(r => (r.route_short_name || r.route_id) === numerLinii);
-  if (!route) return res.json([]);
-
-  const lineTrips = trips.filter(t => t.route_id === route.route_id);
-  const kierunkiMap = new Map();
-  lineTrips.forEach(t => {
-    if (t.trip_headsign && !kierunkiMap.has(t.trip_headsign)) {
-      kierunkiMap.set(t.trip_headsign, {
-        headsign: t.trip_headsign,
-        trip_id: t.trip_id
-      });
-    }
-  });
-
-  res.json(Array.from(kierunkiMap.values()));
+// Endpoint: Lista przystanków
+app.get('/api/przystanki', (req, res) => {
+  const lista = stops.map(s => ({
+    id: s.stop_id,
+    nazwa: s.stop_name,
+    lat: parseFloat(s.stop_lat),
+    lng: parseFloat(s.stop_lon)
+  }));
+  res.json(lista);
 });
 
-app.get('/api/kurs/:tripId/przystanki', (req, res) => {
-  const tripId = req.params.tripId;
-  const timesForTrip = stopTimes
-    .filter(st => st.trip_id === tripId)
-    .sort((a, b) => parseInt(a.stop_sequence) - parseInt(b.stop_sequence));
-
-  const wynikPrzystanki = timesForTrip.map(st => {
-    const p = przystanki.find(x => x.id === st.stop_id);
-    return p ? { ...p, arrival_time: st.arrival_time } : null;
-  }).filter(Boolean);
-
-  res.json(wynikPrzystanki);
+// Endpoint: Lista linii
+app.get('/api/linie', (req, res) => {
+  const lista = routes.map(r => ({
+    id: r.route_id,
+    numer: r.route_short_name || r.route_long_name,
+    nazwa: r.route_long_name
+  }));
+  res.json(lista);
 });
 
-// Endpoint odjazdów z całkowitą deduplikacją wyników
+// Endpoint: Najbliższe odjazdy dla przystanku z uwzględnieniem Timezone użytkownika
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
-  const now = new Date();
-  const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+  const userTimeZone = req.query.tz || 'Europe/Warsaw';
 
-  const odjazdyPrzystanku = stopTimes.filter(st => st.stop_id === stopId && st.arrival_time >= currentTimeStr);
-  odjazdyPrzystanku.sort((a, b) => a.arrival_time.localeCompare(b.arrival_time));
-
-  const suroweWyniki = odjazdyPrzystanku.slice(0, 40).map(st => {
-    const trip = trips.find(t => t.trip_id === st.trip_id);
-    let numerLinii = '---';
-    let kierunek = 'Wałbrzych';
-    if (trip) {
-      const route = routes.find(r => r.route_id === trip.route_id);
-      if (route) numerLinii = route.route_short_name || route.route_id;
-      if (trip.trip_headsign) kierunek = trip.trip_headsign;
-    }
-    
-    const [h, m] = st.arrival_time.split(':').map(Number);
-    const departureMinutes = h * 60 + m;
-    const currentTotalMinutes = now.getHours() * 60 + now.getMinutes();
-    let diffMin = departureMinutes - currentTotalMinutes;
-    if (diffMin < 0) diffMin += 24 * 60;
-
-    return {
-      godzina: st.arrival_time,
-      minutDoOdjazdu: diffMin,
-      linia: numerLinii,
-      kierunek: kierunek
-    };
-  });
-
-  // Usuwanie duplikatów (ta sama linia, kierunek i godzina)
-  const unikalne = [];
-  const widziane = new Set();
-  for (const item of suroweWyniki) {
-    const klucz = `${item.linia}-${item.kierunek}-${item.godzina}`;
-    if (!widziane.has(klucz)) {
-      widziane.add(klucz);
-      unikalne.push(item);
-    }
+  // Pobierz aktualną godzinę z parametru klienta lub wylicz według strefy czasowej użytkownika
+  let aktualnaGodzina = req.query.time;
+  if (!aktualnaGodzina) {
+    aktualnaGodzina = new Date().toLocaleTimeString('pl-PL', {
+      timeZone: userTimeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    });
   }
 
-  res.json(unikalne.slice(0, 15));
+  const terazSekundy = czasNaSekundy(aktualnaGodzina);
+
+  // Mapowanie kursów i linii dla szybkiego dostępu
+  const tripsMap = new Map(trips.map(t => [t.trip_id, t]));
+  const routesMap = new Map(routes.map(r => [r.route_id, r]));
+
+  const nadchodzace = stopTimes
+    .filter(st => String(st.stop_id) === String(stopId))
+    .map(st => {
+      const sekundyOdjazdu = czasNaSekundy(st.departure_time);
+      const roznicaSekund = sekundyOdjazdu - terazSekundy;
+      if (roznicaSekund < -60) return null; // Pomijamy odjazdy starsze niż 1 minuta
+
+      const trip = tripsMap.get(st.trip_id);
+      const route = trip ? routesMap.get(trip.route_id) : null;
+
+      return {
+        linia: route ? (route.route_short_name || route.route_id) : '?',
+        kierunek: trip ? trip.trip_headsign : 'Kierunek nieznany',
+        godzina: st.departure_time,
+        minutDoOdjazdu: Math.max(0, Math.round(roznicaSekund / 60)),
+        sekundyOdjazdu
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.sekundyOdjazdu - b.sekundyOdjazdu)
+    .slice(0, 15);
+
+  res.json(nadchodzace);
 });
 
-const PORT = 3000;
 app.listen(PORT, () => {
-  console.log(`WhereBus działa na porcie ${PORT}`);
+  console.log(`Serwer WhereBus działa na porcie ${PORT}`);
 });
-

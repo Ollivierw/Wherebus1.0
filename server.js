@@ -16,34 +16,28 @@ let routes = [];
 let trips = [];
 let stopTimes = [];
 
-function zainicjalizujGTFSISerwer() {
+function zaladujGTFS() {
   const zipPath = path.join(__dirname, 'gtfs.zip');
   const gtfsDir = path.join(__dirname, 'gtfs');
 
-  console.log('Sprawdzanie i rozpakowywanie archiwum GTFS...');
   if (fs.existsSync(zipPath)) {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
-      console.log('Rozpakowano pomyślnie do folderu:', gtfsDir);
     } catch (e) {
-      console.error('Błąd podczas rozpakowywania ZIP:', e);
+      console.error('Błąd ZIP:', e);
     }
-  } else {
-    console.warn('Uwaga: Nie znaleziono pliku gtfs.zip w katalogu głównym!');
   }
 
   try {
     const stopsPath = path.join(gtfsDir, 'stops.txt');
     if (fs.existsSync(stopsPath)) {
       stops = parse(fs.readFileSync(stopsPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-      console.log(`Załadowano przystanków: ${stops.length}`);
     }
 
     const routesPath = path.join(gtfsDir, 'routes.txt');
     if (fs.existsSync(routesPath)) {
       routes = parse(fs.readFileSync(routesPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-      console.log(`Załadowano linii: ${routes.length}`);
     }
 
     const tripsPath = path.join(gtfsDir, 'trips.txt');
@@ -54,14 +48,13 @@ function zainicjalizujGTFSISerwer() {
     const stopTimesPath = path.join(gtfsDir, 'stop_times.txt');
     if (fs.existsSync(stopTimesPath)) {
       stopTimes = parse(fs.readFileSync(stopTimesPath, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true });
-      console.log(`Załadowano czasów odjazdów: ${stopTimes.length}`);
     }
   } catch (err) {
-    console.error('Błąd podczas parsowania plików GTFS:', err);
+    console.error('Błąd GTFS:', err);
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Serwer WhereBus działa na porcie ${PORT}`);
+    console.log(`WhereBus działa na porcie ${PORT}`);
   });
 }
 
@@ -132,4 +125,4 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   res.json(nadchodzace);
 });
 
-zainicjalizujGTFSISerwer();
+zaladujGTFS();

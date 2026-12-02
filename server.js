@@ -37,7 +37,7 @@ function wczytajGtfsDlaMiasta(nazwaMiasta, nazwaPlikuZip) {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
-      console..log(`Rozpakowano ${nazwaPlikuZip} dla miasta: ${nazwaMiasta}`);
+      console.log(`Rozpakowano ${nazwaPlikuZip} dla miasta: ${nazwaMiasta}`);
     } catch (e) {
       console.error(`Błąd ZIP dla ${nazwaMiasta}:`, e);
       return;

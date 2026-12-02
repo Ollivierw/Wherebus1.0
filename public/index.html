@@ -237,10 +237,11 @@
     </div>
 
     <div class="wb-grid-2x2">
-      <button class="wb-tile" onclick="przelaczZakladke('poblizu')">
+      <!-- Kliknięcie w ten kafelek bezpośrednio wywołuje geolokalizację z poziomu gestu użytkownika -->
+      <button class="wb-tile" onclick="uruchomGPS(); przelaczZakladke('poblizu');">
         <div style="font-size: 18px;">📍</div>
         <div style="font-weight: bold; margin-top: 4px;">W pobliżu</div>
-        <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Pobieranie GPS...</div>
+        <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Kliknij, aby włączyć GPS</div>
       </button>
       <button class="wb-tile" onclick="przelaczZakladke('ulubione')">
         <div style="font-size: 18px;">⭐</div>
@@ -269,7 +270,8 @@
 
   <div id="widok-ustawienia" class="wb-screen" style="display:none;">
     <div style="font-weight: bold; font-size: 15px; margin-bottom: 6px;">Ustawienia</div>
-    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="uruchomGPS()">Odśwież GPS</button>
+    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="uruchomGPS()">Włącz / Odśwież GPS</button>
+    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="przelaczMotyw()">🌓 Przełącz motyw (Ciemny / Jasny)</button>
     <button class="wb-tile" style="width: 100%; text-align: center;" onclick="wymusOdswiezenieCache()">Wymuś świeże dane</button>
   </div>
 
@@ -372,24 +374,25 @@
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
     if (!navigator.geolocation) {
-      statusEl.innerText = 'Brak GPS';
+      statusEl.innerText = 'Brak GPS w przeglądarce';
       return;
     }
     statusEl.innerText = 'Pobieranie GPS...';
 
-    if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
-
     navigator.geolocation.getCurrentPosition(
       pos => {
         mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        statusEl.innerText = 'GPS aktywny';
+        statusEl.innerText = 'GPS aktywny ✓';
         if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+        if (aktualnyTrybPrzystankow === 'poblizu') {
+          renderujListePrzystankow('poblizu');
+        }
       },
       err => {
-        console.warn('GPS niedostępny, używam Wałbrzych Centrum:', err.message);
-        statusEl.innerText = 'Wałbrzych (Centrum)';
+        console.warn('Błąd GPS:', err.message);
+        statusEl.innerText = 'Brak zgody / GPS niedostępny';
       },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
   }
 
@@ -552,4 +555,67 @@
   function pobierzOdjazdyDlaPrzystanku(id) {
     document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie odjazdów...</div>';
 
-    fetch('/api/odjazdy
+    fetch('/api/odjazdy/' + encodeURIComponent(id) + '?date=' + wybranyTypDnia + '&t=' + Date.now(), { cache: 'no-store' })
+      .then(res => res.json())
+      .then(odjazdy => {
+        if (!odjazdy || !odjazdy.length) {
+          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak kursów dla wybranego dnia.</div>';
+          return;
+        }
+        document.getElementById('modal-odjazdy').innerHTML = odjazdy.map(o => `
+          <div class="wb-stop-card" style="margin:0; padding:10px; cursor:default;">
+            <div><span style="background:#0077b6; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold;">${o.linia}</span> <strong>${o.kierunek}</strong></div>
+            <div style="text-align:right;"><span style="font-weight:bold;">${String(o.godzina).slice(0, 5)}</span> <span style="background:rgba(112,224,0,0.2); color:#70e000; padding:2px 6px; border-radius:4px; font-size:10px;">${o.minutDoOdjazdu} min</span></div>
+          </div>
+        `).join('');
+      });
+  }
+
+  function zamknijModal(e) {
+    if (e.target.id === 'modal-rozklad') document.getElementById('modal-rozklad').style.display = 'none';
+  }
+
+  function wymusOdswiezenieCache() {
+    if ('caches' in window) caches.keys().then(names => names.forEach(name => caches.delete(name)));
+    window.location.href = window.location.pathname + '?v=' + Date.now();
+  }
+
+  function pobierzWszystkieDane() {
+    const ts = Date.now();
+    Promise.all([
+      fetch('/api/przystanki?t=' + ts, { cache: 'no-store' }).then(r => r.json()),
+      fetch('/api/linie?t=' + ts, { cache: 'no-store' }).then(r => r.json())
+    ])
+      .then(([przystanki, linie]) => {
+        wszystkiePrzystanki = Array.isArray(przystanki) ? przystanki : [];
+        wszystkieLinie = Array.isArray(linie) ? linie : [];
+        renderujUlubione();
+        renderujLinie();
+      })
+      .catch(err => {
+        console.error('Błąd pobierania danych:', err);
+      });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    if (localStorage.getItem('wb_motyw') === 'jasny') {
+      document.body.classList.add('light-mode');
+    }
+
+    pobierzWszystkieDane();
+
+    const glowneSzukanie = document.getElementById('glowne-szukanie');
+    if (glowneSzukanie) {
+      glowneSzukanie.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val.length > 0) {
+          przelaczZakladke('przystanki');
+          document.getElementById('filtr-szuflady').value = val;
+          renderujListePrzystankow('przystanki');
+        }
+      });
+    }
+  });
+</script>
+</body>
+</html>

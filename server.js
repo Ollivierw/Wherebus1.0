@@ -70,10 +70,6 @@ function zaladujGTFS() {
   } catch (err) {
     console.error('Błąd parsowania GTFS:', err);
   }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`WhereBus działa na porcie ${PORT}`);
-  });
 }
 
 function czasNaSekundy(timeStr) {
@@ -181,4 +177,10 @@ app.get('/api/linia/:routeId', (req, res) => {
   res.json({ routeId, przystankiDlaLinii: Array.from(new Set(przystankiDlaLinii)) });
 });
 
+// 1. NATYCHMIAST URUCHAMIAMY SERWER NA PORCIE
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`WhereBus działa na porcie ${PORT}`);
+});
+
+// 2. WCZYTAMY DANE GTFS W TLE
 zaladujGTFS();

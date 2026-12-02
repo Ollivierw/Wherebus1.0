@@ -370,6 +370,14 @@
     aktywneMiasto = miasto;
     wszystkiePrzystanki = [];
     wszystkieLinie = [];
+    
+    // Ustawienie domyślnych współrzędnych środka w zależności od wybranego miasta
+    if (miasto === 'walbrzych') {
+      mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+    } else if (miasto === 'wroclaw') {
+      mojaPozycja = { lat: 51.1079, lng: 17.0385 };
+    }
+
     if (mapa) {
       mapa.remove();
       mapa = null;
@@ -382,7 +390,6 @@
     const statusEl = document.getElementById('status-gps');
     if (!navigator.geolocation) {
       if (statusEl) statusEl.innerText = 'Brak GPS w przeglądarce';
-      alert('Geolokalizacja nie jest wspierana przez Twoją przeglądarkę.');
       return;
     }
     if (statusEl) statusEl.innerText = 'Pobieranie GPS...';
@@ -407,8 +414,18 @@
       },
       err => {
         console.warn('Błąd GPS:', err.message);
-        if (statusEl) statusEl.innerText = 'Brak zgody / GPS niedostępny';
-        alert('Nie udało się pobrać Twojej lokalizacji. Sprawdź uprawnienia GPS w przeglądarce.');
+        if (statusEl) statusEl.innerText = 'GPS niedostępny (użyto centrum)';
+        
+        // Awaryjne przypisanie współrzędnych miasta w razie odrzucenia/braku sygnału
+        if (aktywneMiasto === 'walbrzych') {
+          mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+        } else {
+          mojaPozycja = { lat: 51.1079, lng: 17.0385 };
+        }
+
+        if (aktualnyTrybPrzystankow === 'poblizu') {
+          renderujListePrzystankow('poblizu');
+        }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -544,12 +561,4 @@
       .then(res => res.json())
       .then(data => {
         if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
-          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak przystanków.</div>';
-          return;
-        }
-        document.getElementById('modal-odjazdy').innerHTML = data.przystankiDlaLinii.map(stopId => {
-          const p = wszystkiePrzystanki.find(x => String(x.id) === String(stopId));
-          return `
-            <div class="wb-stop-card" style="margin:0; padding:10px;" onclick="otworzRozklad('${stopId}')">
-              <div>🚏 <strong>${p ? p.nazwa : stopId}</strong></div>
-              <div style="fon
+          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondar

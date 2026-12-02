@@ -17,7 +17,7 @@
     
     #app { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
     .wb-header {
-      background: #090d16; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.08);
+      background: #090d16; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.08);
       display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 16px;
     }
     .wb-screen {
@@ -75,8 +75,14 @@
 
 <div id="app">
   <div class="wb-header">
-    <span>📍 WhereBus</span>
-    <span id="licznik-danych" style="font-size: 11px; color: #38bdf8;">Wałbrzych</span>
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span>📍 WhereBus</span>
+      <select id="wybor-miasta" style="background: #131c2e; color: white; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 4px 8px; font-size: 12px; outline: none;" onchange="zmienMiasto(this.value)">
+        <option value="walbrzych" selected>Wałbrzych</option>
+        <option value="inne" disabled>Więcej miast wkrótce...</option>
+      </select>
+    </div>
+    <span id="licznik-danych" style="font-size: 11px; color: #38bdf8;">Ładowanie...</span>
   </div>
 
   <div id="widok-start" class="wb-screen">
@@ -208,6 +214,11 @@
     btn.innerText = czyUlubiony ? '⭐' : '☆';
   }
 
+  function zmienMiasto(miasto) {
+    console.log('Zmiana miasta na:', miasto);
+    // Miejsce na przyszłą obsługę dynamicznego ładowania GTFS dla innych miast
+  }
+
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
     if (!navigator.geolocation) {
@@ -288,18 +299,24 @@
       const ids = pobierzUlubione();
       lista = lista.filter(p => ids.includes(String(p.id)));
     } else if (tryb === 'poblizu') {
-      lista.sort((a, b) => {
-        const dA = Math.hypot(a.lat - mojaPozycja.lat, a.lng - mojaPozycja.lng);
-        const dB = Math.hypot(b.lat - mojaPozycja.lat, b.lng - mojaPozycja.lng);
-        return dA - dB;
-      });
+      // Oblicz odległość dla każdego przystanku w km
+      lista = lista.map(p => {
+        const dLat = p.lat - mojaPozycja.lat;
+        const dLng = p.lng - mojaPozycja.lng;
+        const odlegloscKm = Math.sqrt(dLat*dLat + dLng*dLng) * 111;
+        return { ...p, odlegloscKm };
+      }).sort((a, b) => a.odlegloscKm - b.odlegloscKm);
+
+      // Filtruj do 1 km, a jeśli brak w promieniu 1 km, weź najbliższe 10 jako bezpieczny fallback
+      const wPromieniu = lista.filter(p => p.odlegloscKm <= 1.0);
+      lista = (wPromieniu.length > 0 ? wPromieniu : lista).slice(0, 10);
     }
 
     if (filtr) lista = lista.filter(p => p.nazwa.toLowerCase().includes(filtr));
 
-    document.getElementById('szuflada-lista').innerHTML = lista.slice(0, 50).map(p => `
+    document.getElementById('szuflada-lista').innerHTML = lista.map(p => `
       <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
-        <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:#8d99ae;">ID: ${p.id}</div></div>
+        <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:#8d99ae;">ID: ${p.id} ${p.odlegloscKm !== undefined ? '• ' + p.odlegloscKm.toFixed(2) + ' km' : ''}</div></div>
       </div>
     `).join('');
   }
@@ -408,33 +425,4 @@
         wszystkiePrzystanki = Array.isArray(przystanki) ? przystanki : [];
         wszystkieLinie = Array.isArray(linie) ? linie : [];
         document.getElementById('licznik-danych').innerText = `${wszystkieLinie.length} linii`;
-        renderujUlubione();
-        renderujLinie();
-      })
-      .catch(err => {
-        console.error('Błąd pobierania danych:', err);
-        document.getElementById('licznik-danych').innerText = 'Błąd API';
-      });
-  }
-
-  // Inicjalizacja po załadowaniu DOM
-  document.addEventListener("DOMContentLoaded", () => {
-    uruchomGPS();
-    pobierzWszystkieDane();
-
-    // Szybka obsługa wyszukiwarki na ekranie głównym
-    const glowneSzukanie = document.getElementById('glowne-szukanie');
-    if (glowneSzukanie) {
-      glowneSzukanie.addEventListener('input', (e) => {
-        const val = e.target.value.trim();
-        if (val.length > 0) {
-          przelaczZakladke('przystanki');
-          document.getElementById('filtr-szuflady').value = val;
-          renderujListePrzystankow('przystanki');
-        }
-      });
-    }
-  });
-</script>
-</body>
-</html>
+        re

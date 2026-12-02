@@ -40,25 +40,16 @@ function zaladujGTFS() {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
-      console.log('Rozpakowano gtfs.zip');
     } catch (e) {
       console.error('Błąd ZIP:', e);
     }
-  } else {
-    console.error('BRAK pliku gtfs.zip!');
   }
 
   const wczytajPlik = (nazwa) => {
     const sciezka = znajdzPlikRekurencyjnie(gtfsDir, nazwa);
-    if (!sciezka) {
-      console.warn(`Nie znaleziono pliku: ${nazwa}`);
-      return [];
-    }
+    if (!sciezka) return [];
     let zawartosc = fs.readFileSync(sciezka, 'utf-8');
-    // Usuwanie znaku BOM jeśli istnieje
-    if (zawartosc.charCodeAt(0) === 0xFEFF) {
-      zawartosc = zawartosc.slice(1);
-    }
+    if (zawartosc.charCodeAt(0) === 0xFEFF) zawartosc = zawartosc.slice(1);
     const separator = zawartosc.split('\n')[0].includes(';') ? ';' : ',';
     return parse(zawartosc, {
       columns: true,
@@ -75,11 +66,7 @@ function zaladujGTFS() {
     trips = wczytajPlik('trips.txt');
     stopTimes = wczytajPlik('stop_times.txt');
     calendar = wczytajPlik('calendar.txt');
-
-    console.log(`SUKCES GTFS -> Przystanki: ${stops.length}, Linie: ${routes.length}, Kursy: ${trips.length}`);
-    if (routes.length > 0) {
-      console.log('Przykładowa linia z pliku:', routes[0]);
-    }
+    console.log(`GTFS Załadowany: Przystanki: ${stops.length}, Linie: ${routes.length}`);
   } catch (err) {
     console.error('Błąd parsowania GTFS:', err);
   }
@@ -152,7 +139,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
     .map(st => {
       const trip = tripsMap.get(String(st.trip_id));
       if (!trip) return null;
-
       if (!sprawdzServiceIdDlaDnia(trip.service_id, typDnia)) return null;
 
       const sekundyOdjazdu = czasNaSekundy(st.departure_time);
@@ -174,9 +160,7 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   const unikalneMap = new Map();
   suroweOdjazdy.forEach(o => {
     const klucz = `${o.linia}-${o.kierunek}-${o.godzina}`;
-    if (!unikalneMap.has(klucz)) {
-      unikalneMap.set(klucz, o);
-    }
+    if (!unikalneMap.has(klucz)) unikalneMap.set(klucz, o);
   });
 
   const nadchodzace = Array.from(unikalneMap.values())

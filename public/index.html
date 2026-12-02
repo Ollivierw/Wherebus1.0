@@ -4,9 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>WhereBus - Wałbrzych</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json">
-  
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     body {
       margin: 0; padding: 0; background: #090d16; color: #ffffff;
@@ -126,7 +125,6 @@
         <button onclick="document.getElementById('modal-rozklad').style.display='none'" style="background:none; border:none; color:white; font-size:18px; cursor:pointer;">✕</button>
       </div>
 
-      <!-- Przełącznik dni -->
       <div class="days-filter">
         <button class="day-btn active" id="btn-roboczy" onclick="zmienTypDniaModal('roboczy')">Dni robocze</button>
         <button class="day-btn" id="btn-sobota" onclick="zmienTypDniaModal('sobota')">Soboty</button>
@@ -342,7 +340,6 @@
     }
   });
 
-  // Inicjalizacja danych
   Promise.all([fetch('/api/przystanki'), fetch('/api/linie')])
     .then(res => Promise.all([res[0].json(), res[1].json()]))
     .then(([przystanki, linie]) => {

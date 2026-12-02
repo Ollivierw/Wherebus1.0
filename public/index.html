@@ -9,88 +9,210 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg-color: #090d16;
-      --text-color: #ffffff;
-      --card-bg: #131c2e;
-      --header-bg: #090d16;
-      --border-color: rgba(255,255,255,0.08);
-      --secondary-text: #8d99ae;
-    }
+  --bg-color: #090d16;
+  --text-color: #ffffff;
+  --card-bg: #131c2e;
+  --header-bg: #090d16;
+  --border-color: rgba(255,255,255,0.08);
+  --secondary-text: #8d99ae;
+}
 
-    body.light-mode {
-      --bg-color: #f1f5f9;
-      --text-color: #0f172a;
-      --card-bg: #ffffff;
-      --header-bg: #ffffff;
-      --border-color: rgba(0,0,0,0.08);
-      --secondary-text: #64748b;
-    }
+body.light-mode {
+  --bg-color: #f1f5f9;
+  --text-color: #0f172a;
+  --card-bg: #ffffff;
+  --header-bg: #ffffff;
+  --border-color: rgba(0,0,0,0.08);
+  --secondary-text: #64748b;
+}
 
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0; padding: 0; background: var(--bg-color); color: var(--text-color);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      overflow: hidden; transition: background 0.3s, color 0.3s;
-    }
-    
-    #app { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
-    .wb-header {
-      background: var(--header-bg); padding: 10px 16px; border-bottom: 1px solid var(--border-color);
-      display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 16px;
-    }
-    .wb-screen {
-      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
-      -webkit-overflow-scrolling: touch;
-    }
-    .wb-search-banner {
-      background: linear-gradient(135deg, #0077b6 0%, #03045e 100%);
-      border-radius: 12px; padding: 14px; color: #ffffff;
-    }
-    .wb-search-input {
-      width: 100%; background: rgba(255,255,255,0.15); border: none; border-radius: 8px;
-      padding: 10px 12px; color: white; font-size: 14px; outline: none; margin-top: 8px;
-    }
-    body.light-mode .wb-search-input { background: rgba(0,0,0,0.06); color: #0f172a; }
-    body.light-mode .wb-search-input::placeholder { color: #64748b; }
-    
-    .wb-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .wb-tile {
-      background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px;
-      padding: 14px; cursor: pointer; text-align: left; color: var(--text-color);
-    }
-    .wb-stop-card {
-      background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px;
-      padding: 12px; margin-bottom: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
-      color: var(--text-color);
-    }
-    .wb-nav {
-      background: var(--header-bg); border-top: 1px solid var(--border-color);
-      display: flex; justify-content: space-around; padding: 10px 0;
-    }
-    .wb-nav-item {
-      background: none; border: none; color: var(--secondary-text); font-size: 11px; cursor: pointer; text-align: center; flex: 1;
-      padding: 4px 0;
-    }
-    .wb-nav-item.active { color: #38bdf8; font-weight: bold; }
-    .modal {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
-      align-items: flex-end; z-index: 3000;
-    }
-    .modal-content {
-      background: var(--card-bg); color: var(--text-color); width: 100%; max-height: 82vh; border-radius: 20px 20px 0 0;
-      padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
-    }
-    .wb-lines-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .wb-line-box {
-      background: #0077b6; color: white; border-radius: 10px; padding: 14px 4px;
-      text-align: center; font-weight: bold; font-size: 15px; cursor: pointer;
-    }
-    .days-filter { display: flex; gap: 6px; margin-bottom: 4px; }
-    .day-btn {
-      flex: 1; background: var(--header-bg); border: 1px solid var(--border-color); color: var(--secondary-text);
-      padding: 8px 4px; border-radius: 8px; font-size: 11px; cursor: pointer; text-align: center;
-    }
-    .day-btn.active { background: #0077b6; color: white; border-color: #0077b6; font-weight: bold; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+  margin: 0; 
+  padding: 0; 
+  background: var(--bg-color); 
+  color: var(--text-color);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden; 
+  transition: background 0.3s, color 0.3s;
+  height: 100dvh;
+}
+
+#app { 
+  display: flex; 
+  flex-direction: column; 
+  height: 100dvh; 
+  width: 100vw; 
+  overflow: hidden; 
+}
+
+.wb-header {
+  background: var(--header-bg); 
+  padding: 10px 16px; 
+  border-bottom: 1px solid var(--border-color);
+  display: flex; 
+  justify-content: space-between; 
+  align-items: center; 
+  font-weight: bold; 
+  font-size: 16px;
+}
+
+.wb-screen {
+  flex: 1; 
+  overflow-y: auto; 
+  padding: 14px; 
+  display: flex; 
+  flex-direction: column; 
+  gap: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.wb-search-banner {
+  background: linear-gradient(135deg, #0077b6 0%, #03045e 100%);
+  border-radius: 12px; 
+  padding: 14px; 
+  color: #ffffff;
+}
+
+.wb-search-input {
+  width: 100%; 
+  background: rgba(255,255,255,0.15); 
+  border: none; 
+  border-radius: 8px;
+  padding: 10px 12px; 
+  color: white; 
+  font-size: 14px; 
+  outline: none; 
+  margin-top: 8px;
+}
+
+body.light-mode .wb-search-input { 
+  background: rgba(0,0,0,0.06); 
+  color: #0f172a; 
+}
+
+body.light-mode .wb-search-input::placeholder { 
+  color: #64748b; 
+}
+
+.wb-grid-2x2 { 
+  display: grid; 
+  grid-template-columns: 1fr 1fr; 
+  gap: 10px; 
+}
+
+.wb-tile {
+  background: var(--card-bg); 
+  border: 1px solid var(--border-color); 
+  border-radius: 12px;
+  padding: 14px; 
+  cursor: pointer; 
+  text-align: left; 
+  color: var(--text-color);
+}
+
+.wb-stop-card {
+  background: var(--card-bg); 
+  border: 1px solid var(--border-color); 
+  border-radius: 12px;
+  padding: 12px; 
+  margin-bottom: 8px; 
+  cursor: pointer; 
+  display: flex; 
+  justify-content: space-between; 
+  align-items: center;
+  color: var(--text-color);
+}
+
+.wb-nav {
+  background: var(--header-bg); 
+  border-top: 1px solid var(--border-color);
+  display: flex; 
+  justify-content: space-around; 
+  padding: 10px 0;
+}
+
+.wb-nav-item {
+  background: none; 
+  border: none; 
+  color: var(--secondary-text); 
+  font-size: 11px; 
+  cursor: pointer; 
+  text-align: center; 
+  flex: 1;
+  padding: 4px 0;
+}
+
+.wb-nav-item.active { 
+  color: #38bdf8; 
+  font-weight: bold; 
+}
+
+.modal {
+  position: fixed; 
+  inset: 0; 
+  background: rgba(0,0,0,0.75); 
+  display: none;
+  align-items: flex-end; 
+  z-index: 3000;
+}
+
+.modal-content {
+  background: var(--card-bg); 
+  color: var(--text-color); 
+  width: 100%; 
+  max-height: 82vh; 
+  border-radius: 20px 20px 0 0;
+  padding: 16px; 
+  overflow-y: auto; 
+  display: flex; 
+  flex-direction: column; 
+  gap: 10px;
+}
+
+.wb-lines-grid { 
+  display: grid; 
+  grid-template-columns: repeat(4, 1fr); 
+  gap: 8px; 
+}
+
+.wb-line-box {
+  background: #0077b6; 
+  color: white; 
+  border-radius: 10px; 
+  padding: 14px 4px;
+  text-align: center; 
+  font-weight: bold; 
+  font-size: 15px; 
+  cursor: pointer;
+}
+
+.days-filter { 
+  display: flex; 
+  gap: 6px; 
+  margin-bottom: 4px; 
+}
+
+.day-btn {
+  flex: 1; 
+  background: var(--header-bg); 
+  border: 1px solid var(--border-color); 
+  color: var(--secondary-text);
+  padding: 8px 4px; 
+  border-radius: 8px; 
+  font-size: 11px; 
+  cursor: pointer; 
+  text-align: center;
+}
+
+.day-btn.active { 
+  background: #0077b6; 
+  color: white; 
+  border-color: #0077b6; 
+  font-weight: bold; 
+}
+
   </style>
 </head>
 <body>

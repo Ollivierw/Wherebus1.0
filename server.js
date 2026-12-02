@@ -17,38 +17,69 @@ let trips = [];
 let stopTimes = [];
 let calendar = [];
 
+function znajdzPlikRekurencyjnie(dir, nazwaPliku) {
+  if (!fs.existsSync(dir)) return null;
+  const pliki = fs.readdirSync(dir);
+  for (const plik of pliki) {
+    const pelnaSciezka = path.join(dir, plik);
+    if (fs.statSync(pelnaSciezka).isDirectory()) {
+      const znaleziony = znajdzPlikRekurencyjnie(pelnaSciezka, nazwaPliku);
+      if (znaleziony) return znaleziony;
+    } else if (plik.toLowerCase() === nazwaPliku.toLowerCase()) {
+      return pelnaSciezka;
+    }
+  }
+  return null;
+}
+
 function zaladujGTFS() {
   const zipPath = path.join(__dirname, 'gtfs.zip');
   const gtfsDir = path.join(__dirname, 'gtfs');
-
-  console.log('Szukam pliku GTFS pod ścieżką:', zipPath);
-  console.log('Czy plik gtfs.zip istnieje?', fs.existsSync(zipPath));
 
   if (fs.existsSync(zipPath)) {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
-      console.log('Plik gtfs.zip został pomyślnie rozpakowany!');
+      console.log('Rozpakowano gtfs.zip');
     } catch (e) {
-      console.error('Błąd podczas rozpakowywania ZIP:', e);
+      console.error('Błąd ZIP:', e);
     }
   } else {
-    console.error('BŁĄD: Nie znaleziono pliku gtfs.zip w katalogu głównym!');
+    console.error('BRAK pliku gtfs.zip!');
   }
 
-  try {
-    const wczytajPlik = (nazwa) => {
-      const p = path.join(gtfsDir, nazwa);
-      return fs.existsSync(p) ? parse(fs.readFileSync(p, 'utf-8'), { columns: true, skip_empty_lines: true, trim: true }) : [];
-    };
+  const wczytajPlik = (nazwa) => {
+    const sciezka = znajdzPlikRekurencyjnie(gtfsDir, nazwa);
+    if (!sciezka) {
+      console.warn(`Nie znaleziono pliku: ${nazwa}`);
+      return [];
+    }
+    let zawartosc = fs.readFileSync(sciezka, 'utf-8');
+    // Usuwanie znaku BOM jeśli istnieje
+    if (zawartosc.charCodeAt(0) === 0xFEFF) {
+      zawartosc = zawartosc.slice(1);
+    }
+    const separator = zawartosc.split('\n')[0].includes(';') ? ';' : ',';
+    return parse(zawartosc, {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      delimiter: separator,
+      relax_column_count: true
+    });
+  };
 
+  try {
     stops = wczytajPlik('stops.txt');
     routes = wczytajPlik('routes.txt');
     trips = wczytajPlik('trips.txt');
     stopTimes = wczytajPlik('stop_times.txt');
     calendar = wczytajPlik('calendar.txt');
-    
-    console.log(`Załadowano przystanków: ${stops.length}, linii: ${routes.length}, kursów: ${trips.length}`);
+
+    console.log(`SUKCES GTFS -> Przystanki: ${stops.length}, Linie: ${routes.length}, Kursy: ${trips.length}`);
+    if (routes.length > 0) {
+      console.log('Przykładowa linia z pliku:', routes[0]);
+    }
   } catch (err) {
     console.error('Błąd parsowania GTFS:', err);
   }
@@ -65,7 +96,8 @@ function czasNaSekundy(timeStr) {
 }
 
 function sprawdzServiceIdDlaDnia(serviceId, typDnia) {
-  const cal = calendar.find(c => c.service_id === serviceId);
+  if (!calendar.length) return true;
+  const cal = calendar.find(c => String(c.service_id) === String(serviceId));
   if (!cal) return true;
 
   if (typDnia === 'roboczy') {
@@ -90,8 +122,8 @@ app.get('/api/przystanki', (req, res) => {
 app.get('/api/linie', (req, res) => {
   res.json(routes.map(r => ({
     id: r.route_id,
-    numer: r.route_short_name || r.route_long_name,
-    nazwa: r.route_long_name
+    numer: r.route_short_name || r.route_long_name || r.route_id,
+    nazwa: r.route_long_name || ''
   })));
 });
 
@@ -112,13 +144,13 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   }
 
   const terazSekundy = czasNaSekundy(aktualnaGodzina);
-  const tripsMap = new Map(trips.map(t => [t.trip_id, t]));
-  const routesMap = new Map(routes.map(r => [r.route_id, r]));
+  const tripsMap = new Map(trips.map(t => [String(t.trip_id), t]));
+  const routesMap = new Map(routes.map(r => [String(r.route_id), r]));
 
   const suroweOdjazdy = stopTimes
     .filter(st => String(st.stop_id) === String(stopId))
     .map(st => {
-      const trip = tripsMap.get(st.trip_id);
+      const trip = tripsMap.get(String(st.trip_id));
       if (!trip) return null;
 
       if (!sprawdzServiceIdDlaDnia(trip.service_id, typDnia)) return null;
@@ -127,7 +159,7 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
       const roznicaSekund = sekundyOdjazdu - terazSekundy;
       if (roznicaSekund < -60) return null;
 
-      const route = routesMap.get(trip.route_id);
+      const route = routesMap.get(String(trip.route_id));
 
       return {
         linia: route ? (route.route_short_name || route.route_id) : '?',
@@ -156,10 +188,10 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
 
 app.get('/api/linia/:routeId', (req, res) => {
   const routeId = req.params.routeId;
-  const tripIds = new Set(trips.filter(t => String(t.route_id) === String(routeId)).map(t => t.trip_id));
+  const tripIds = new Set(trips.filter(t => String(t.route_id) === String(routeId)).map(t => String(t.trip_id)));
   
   const przystankiDlaLinii = stopTimes
-    .filter(st => tripIds.has(st.trip_id))
+    .filter(st => tripIds.has(String(st.trip_id)))
     .map(st => st.stop_id);
 
   res.json({ routeId, przystankiDlaLinii: Array.from(new Set(przystankiDlaLinii)) });

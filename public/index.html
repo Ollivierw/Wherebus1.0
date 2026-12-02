@@ -1,278 +1,562 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>WhereBus - Transport Miejski</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <style>
-        :root {
-            --bg-color: #f4f4f9;
-            --text-color: #333;
-            --panel-bg: #fff;
-            --accent-color: #007bff;
-            --border-color: #ddd;
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>WhereBus - Transit App</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg-color: #090d16;
+      --text-color: #ffffff;
+      --card-bg: #131c2e;
+      --header-bg: #090d16;
+      --border-color: rgba(255,255,255,0.08);
+      --secondary-text: #8d99ae;
+    }
 
-        [data-theme="dark"] {
-            --bg-color: #121212;
-            --text-color: #e0e0e0;
-            --panel-bg: #1e1e1e;
-            --accent-color: #1e90ff;
-            --border-color: #333;
-        }
+    body.light-mode {
+      --bg-color: #f1f5f9;
+      --text-color: #0f172a;
+      --card-bg: #ffffff;
+      --header-bg: #ffffff;
+      --border-color: rgba(0,0,0,0.08);
+      --secondary-text: #64748b;
+    }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            height: 100dvh;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
+    body {
+      margin: 0; 
+      padding: 0; 
+      background: var(--bg-color); 
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; 
+      transition: background 0.3s, color 0.3s;
+      height: 100dvh;
+    }
 
-        header {
-            background-color: var(--panel-bg);
-            padding: 10px 15px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border-color);
-            z-index: 1000;
-            gap: 10px;
-        }
+    #app { 
+      display: flex; 
+      flex-direction: column; 
+      height: 100dvh; 
+      width: 100vw; 
+      overflow: hidden; 
+    }
 
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+    .wb-header {
+      background: var(--header-bg); 
+      padding: 10px 16px; 
+      border-bottom: 1px solid var(--border-color);
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      font-weight: bold; 
+      font-size: 16px;
+      z-index: 10;
+    }
 
-        h1 {
-            font-size: 1.2rem;
-            color: var(--accent-color);
-        }
+    .wb-screen {
+      flex: 1; 
+      overflow-y: auto; 
+      padding: 14px; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
 
-        select, button {
-            padding: 6px 10px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background-color: var(--panel-bg);
-            color: var(--text-color);
-            font-size: 0.9rem;
-            cursor: pointer;
-        }
+    .wb-search-banner {
+      background: linear-gradient(135deg, #0077b6 0%, #03045e 100%);
+      border-radius: 12px; 
+      padding: 14px; 
+      color: #ffffff;
+    }
 
-        #map {
-            flex: 1;
-            width: 100%;
-            z-index: 1;
-        }
+    .wb-search-input {
+      width: 100%; 
+      background: rgba(255,255,255,0.15); 
+      border: none; 
+      border-radius: 8px;
+      padding: 10px 12px; 
+      color: white; 
+      font-size: 14px; 
+      outline: none; 
+      margin-top: 8px;
+    }
 
-        .bottom-panel {
-            background-color: var(--panel-bg);
-            padding: 15px;
-            border-top: 1px solid var(--border-color);
-            max-height: 40dvh;
-            overflow-y: auto;
-            z-index: 1000;
-        }
+    body.light-mode .wb-search-input { 
+      background: rgba(0,0,0,0.06); 
+      color: #0f172a; 
+    }
 
-        .controls {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 10px;
-        }
+    body.light-mode .wb-search-input::placeholder { 
+      color: #64748b; 
+    }
 
-        .controls button, .controls select {
-            flex: 1;
-        }
+    .wb-grid-2x2 { 
+      display: grid; 
+      grid-template-columns: 1fr 1fr; 
+      gap: 10px; 
+    }
 
-        #odjazdy-container {
-            font-size: 0.95rem;
-        }
+    .wb-tile {
+      background: var(--card-bg); 
+      border: 1px solid var(--border-color); 
+      border-radius: 12px;
+      padding: 14px; 
+      cursor: pointer; 
+      text-align: left; 
+      color: var(--text-color);
+    }
 
-        .odjazd-item {
-            display: flex;
-            justify-content: space-between;
-            padding: 8px 0;
-            border-bottom: 1px solid var(--border-color);
-        }
-    </style>
+    .wb-stop-card {
+      background: var(--card-bg); 
+      border: 1px solid var(--border-color); 
+      border-radius: 12px;
+      padding: 12px; 
+      margin-bottom: 8px; 
+      cursor: pointer; 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center;
+      color: var(--text-color);
+    }
+
+    .wb-nav {
+      background: var(--header-bg); 
+      border-top: 1px solid var(--border-color);
+      display: flex; 
+      justify-content: space-around; 
+      padding: 10px 0;
+      z-index: 10;
+    }
+
+    .wb-nav-item {
+      background: none; 
+      border: none; 
+      color: var(--secondary-text); 
+      font-size: 11px; 
+      cursor: pointer; 
+      text-align: center; 
+      flex: 1;
+      padding: 4px 0;
+    }
+
+    .wb-nav-item.active { 
+      color: #38bdf8; 
+      font-weight: bold; 
+    }
+
+    .modal {
+      position: fixed; 
+      inset: 0; 
+      background: rgba(0,0,0,0.75); 
+      display: none;
+      align-items: flex-end; 
+      z-index: 3000;
+    }
+
+    .modal-content {
+      background: var(--card-bg); 
+      color: var(--text-color); 
+      width: 100%; 
+      max-height: 82vh; 
+      border-radius: 20px 20px 0 0;
+      padding: 16px; 
+      overflow-y: auto; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 10px;
+    }
+
+    .wb-lines-grid { 
+      display: grid; 
+      grid-template-columns: repeat(4, 1fr); 
+      gap: 8px; 
+    }
+
+    .wb-line-box {
+      background: #0077b6; 
+      color: white; 
+      border-radius: 10px; 
+      padding: 14px 4px;
+      text-align: center; 
+      font-weight: bold; 
+      font-size: 15px; 
+      cursor: pointer;
+    }
+
+    .days-filter { 
+      display: flex; 
+      gap: 6px; 
+      margin-bottom: 4px; 
+    }
+
+    .day-btn {
+      flex: 1; 
+      background: var(--header-bg); 
+      border: 1px solid var(--border-color); 
+      color: var(--secondary-text);
+      padding: 8px 4px; 
+      border-radius: 8px; 
+      font-size: 11px; 
+      cursor: pointer; 
+      text-align: center;
+    }
+
+    .day-btn.active { 
+      background: #0077b6; 
+      color: white; 
+      border-color: #0077b6; 
+      font-weight: bold; 
+    }
+  </style>
 </head>
 <body>
 
-    <header>
-        <div class="header-left">
-            <h1>WhereBus</h1>
-            <!-- Selektor miast -->
-            <select id="citySelect">
-                <option value="wroclaw">Wrocław</option>
-                <option value="walbrzych">Wałbrzych</option>
-            </select>
-        </div>
-        <div>
-            <button id="themeToggle" title="Zmień motyw">🌓</button>
-            <button id="gpsBtn" title="Moja lokalizacja">📍 GPS</button>
-        </div>
-    </header>
+<div id="app">
+  <div class="wb-header">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span>📍 WhereBus</span>
+      <select id="wybor-miasta" style="background: var(--card-bg); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; padding: 4px 8px; font-size: 12px; outline: none;" onchange="zmienMiasto(this.value)">
+        <option value="walbrzych" selected>Wałbrzych</option>
+        <option value="wroclaw">Wrocław</option>
+      </select>
+    </div>
+    <span id="licznik-danych" style="display: none;"></span>
+  </div>
 
-    <div id="map"></div>
-
-    <div class="bottom-panel">
-        <div class="controls">
-            <select id="lineSelect">
-                <option value="">Wybierz linię...</option>
-            </select>
-        </div>
-        <div id="odjazdy-container">
-            <p style="text-align: center; color: #888;">Wybierz przystanek na mapie lub linię, aby zobaczyć odjazdy.</p>
-        </div>
+  <div id="widok-start" class="wb-screen">
+    <div class="wb-search-banner">
+      <div style="font-weight: bold;">Wyszukaj przystanek</div>
+      <input type="text" id="glowne-szukanie" class="wb-search-input" placeholder="Wpisz nazwę...">
     </div>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script>
-        // Inicjalizacja mapy
-        const map = L.map('map').setView([51.1079, 17.0385], 13);
+    <div class="wb-grid-2x2">
+      <button class="wb-tile" onclick="uruchomGPS(); przelaczZakladke('poblizu');">
+        <div style="font-size: 18px;">📍</div>
+        <div style="font-weight: bold; margin-top: 4px;">W pobliżu</div>
+        <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Kliknij, aby włączyć GPS</div>
+      </button>
+      <button class="wb-tile" onclick="przelaczZakladke('ulubione')">
+        <div style="font-size: 18px;">⭐</div>
+        <div style="font-weight: bold; margin-top: 4px;">Ulubione</div>
+        <div id="licznik-ulubionych" style="font-size: 11px; color: var(--secondary-text);">0 zapisanych</div>
+      </button>
+    </div>
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap'
-        }).addTo(map);
+    <div style="font-size: 13px; font-weight: bold; color: var(--secondary-text); margin-top: 6px;">Ulubione przystanki</div>
+    <div id="sekcja-ulubionych"></div>
+  </div>
 
-        let markersLayer = L.layerGroup().addTo(map);
-        let userLocationMarker = null;
+  <div id="widok-mapy" style="display:none; flex:1; flex-direction:column;">
+    <div id="map" style="flex:1; width:100%;"></div>
+  </div>
 
-        function getAktualneMiasto() {
-            return document.getElementById('citySelect').value;
+  <div id="widok-szuflada" class="wb-screen" style="display:none;">
+    <input type="text" id="filtr-szuflady" class="wb-search-input" placeholder="Szukaj na liście..." oninput="renderujListePrzystankow(aktualnyTrybPrzystankow)">
+    <div id="szuflada-lista"></div>
+  </div>
+
+  <div id="widok-linie" class="wb-screen" style="display:none;">
+    <div style="font-weight: bold; font-size: 15px;">Linie autobusowe</div>
+    <div id="linie-kontener" class="wb-lines-grid" style="margin-top: 8px;"></div>
+  </div>
+
+  <div id="widok-ustawienia" class="wb-screen" style="display:none;">
+    <div style="font-weight: bold; font-size: 15px; margin-bottom: 6px;">Ustawienia</div>
+    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="uruchomGPS()">Włącz / Odśwież GPS</button>
+    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="przelaczMotyw()">🌓 Przełącz motyw (Ciemny / Jasny)</button>
+    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="wymusOdswiezenieCache()">Wymuś świeże dane</button>
+  </div>
+
+  <div id="modal-rozklad" class="modal" onclick="zamknijModal(event)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <div id="modal-nazwa" style="font-weight: bold; font-size: 15px;">Przystanek</div>
+          <div id="modal-id" style="font-size: 11px; color: var(--secondary-text);">ID: -</div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <button id="btn-ulubiony-modal" onclick="przelaczUlubionyModal()" style="background:var(--header-bg); border:1px solid var(--border-color); color:var(--text-color); border-radius:8px; padding:6px 10px; font-size:13px; cursor:pointer;">☆</button>
+          <button onclick="document.getElementById('modal-rozklad').style.display='none'" style="background:none; border:none; color:var(--text-color); font-size:20px; cursor:pointer;">✕</button>
+        </div>
+      </div>
+
+      <div id="modal-dni-filtr" class="days-filter">
+        <button class="day-btn active" id="btn-roboczy" onclick="zmienTypDniaModal('roboczy')">Dni robocze</button>
+        <button class="day-btn" id="btn-sobota" onclick="zmienTypDniaModal('sobota')">Soboty</button>
+        <button class="day-btn" id="btn-niedziela" onclick="zmienTypDniaModal('niedziela')">Niedziele / Święta</button>
+      </div>
+
+      <div id="modal-odjazdy" style="display: flex; flex-direction: column; gap: 6px;"></div>
+    </div>
+  </div>
+
+  <div class="wb-nav">
+    <button class="wb-nav-item active" onclick="przelaczZakladke('start')">🏠 Start</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('przystanki')">🚏 Przystanki</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('mapa')">🗺️ Mapa</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('linie')">🚌 Linie</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('ustawienia')">⚙️ Ustawienia</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  let wszystkiePrzystanki = [];
+  let wszystkieLinie = [];
+  let aktywneMiasto = 'walbrzych';
+  let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+  let gpsWatchId = null;
+  let mapa = null;
+  let userMarker = null;
+  let aktualnyPrzystanekId = null;
+  let wybranyTypDnia = wykryjDzisiejszyTypDnia();
+  let aktualnyTrybPrzystankow = 'przystanki';
+
+  function wykryjDzisiejszyTypDnia() {
+    const dzien = new Date().getDay();
+    if (dzien === 0) return 'niedziela';
+    if (dzien === 6) return 'sobota';
+    return 'roboczy';
+  }
+
+  function przelaczMotyw() {
+    document.body.classList.toggle('light-mode');
+    const czyJasny = document.body.classList.contains('light-mode');
+    localStorage.setItem('wb_motyw', czyJasny ? 'jasny' : 'ciemny');
+  }
+
+  function aktualizujPrzyciskiDni() {
+    document.getElementById('btn-roboczy').classList.toggle('active', wybranyTypDnia === 'roboczy');
+    document.getElementById('btn-sobota').classList.toggle('active', wybranyTypDnia === 'sobota');
+    document.getElementById('btn-niedziela').classList.toggle('active', wybranyTypDnia === 'niedziela');
+  }
+
+  function pobierzUlubione() {
+    try { return JSON.parse(localStorage.getItem('wb_ulubione') || '[]').map(String); } catch(e) { return []; }
+  }
+
+  function zapiszUlubione(ids) {
+    localStorage.setItem('wb_ulubione', JSON.stringify(ids));
+    document.getElementById('licznik-ulubionych').innerText = ids.length + ' zapisanych';
+  }
+
+  function przelaczUlubionyModal() {
+    if (!aktualnyPrzystanekId) return;
+    const idStr = String(aktualnyPrzystanekId);
+    let ids = pobierzUlubione();
+    if (ids.includes(idStr)) {
+      ids = ids.filter(x => x !== idStr);
+    } else {
+      ids.push(idStr);
+    }
+    zapiszUlubione(ids);
+    aktualizujGwiazdkeModal(idStr);
+    renderujUlubione();
+  }
+
+  function aktualizujGwiazdkeModal(idStr) {
+    const btn = document.getElementById('btn-ulubiony-modal');
+    const czyUlubiony = pobierzUlubione().includes(String(idStr));
+    btn.innerText = czyUlubiony ? '⭐' : '☆';
+  }
+
+  function zmienMiasto( miasto ) {
+    aktywneMiasto = miasto;
+    wszystkiePrzystanki = [];
+    wszystkieLinie = [];
+    if (mapa) {
+      mapa.remove();
+      mapa = null;
+      userMarker = null;
+    }
+    pobierzWszystkieDane();
+  }
+
+  function uruchomGPS() {
+    const statusEl = document.getElementById('status-gps');
+    if (!navigator.geolocation) {
+      statusEl.innerText = 'Brak GPS w przeglądarce';
+      return;
+    }
+    statusEl.innerText = 'Pobieranie GPS...';
+
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        statusEl.innerText = 'GPS aktywny ✓';
+        if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+        if (aktualnyTrybPrzystankow === 'poblizu') {
+          renderujListePrzystankow('poblizu');
         }
+      },
+      err => {
+        console.warn('Błąd GPS:', err.message);
+        statusEl.innerText = 'Brak zgody / GPS niedostępny';
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  }
 
-        // Ładowanie przystanków dla wybranego miasta
-        async function zaladujPrzystanki() {
-            const miasto = getAktualneMiasto();
-            markersLayer.clearLayers();
+  function przelaczZakladke(zakladka) {
+    aktualnyTrybPrzystankow = zakladka;
+    
+    const navMapping = { 
+      'start': 0, 
+      'przystanki': 1, 
+      'poblizu': 1, 
+      'ulubione': 1, 
+      'mapa': 2, 
+      'linie': 3, 
+      'ustawienia': 4 
+    };
+    const navIndex = navMapping[zakladka] !== undefined ? navMapping[zakladka] : 0;
+    
+    document.querySelectorAll('.wb-nav-item').forEach((el, idx) => {
+      el.classList.toggle('active', idx === navIndex);
+    });
 
-            // Zmiana środka mapy w zależności od miasta
-            if (miasto === 'walbrzych') {
-                map.setView([50.7856, 16.2867], 13);
-            } else {
-                map.setView([51.1079, 17.0385], 13);
+    document.getElementById('widok-start').style.display = (zakladka === 'start') ? 'flex' : 'none';
+    document.getElementById('widok-mapy').style.display = (zakladka === 'mapa') ? 'flex' : 'none';
+    document.getElementById('widok-szuflada').style.display = (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') ? 'flex' : 'none';
+    document.getElementById('widok-linie').style.display = (zakladka === 'linie') ? 'flex' : 'none';
+    document.getElementById('widok-ustawienia').style.display = (zakladka === 'ustawienia') ? 'flex' : 'none';
+
+    if (zakladka === 'mapa') {
+      setTimeout(() => {
+        if (!mapa) {
+          mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
+          userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
+          wszystkiePrzystanki.forEach(p => {
+            if (!isNaN(p.lat) && !isNaN(p.lng)) {
+              L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1, fillOpacity: 1 })
+                .on('click', () => otworzRozklad(p.id)).addTo(mapa);
             }
-
-            try {
-                const res = await fetch(`/api/przystanki?city=${miasto}`);
-                const przystanki = await res.json();
-
-                przystanki.forEach(p => {
-                    if (p.lat && p.lng) {
-                        const marker = L.marker([p.lat, p.lng]);
-                        marker.bindPopup(`<b>${p.nazwa}</b><br><button onclick="pobierzOdjazdy('${p.id}')">Sprawdź odjazdy</button>`);
-                        markersLayer.addLayer(marker);
-                    }
-                });
-            } catch (err) {
-                console.error('Błąd ładowania przystanków:', err);
-            }
+          });
+        } else {
+          mapa.invalidateSize();
         }
+      }, 250);
+    } else if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {
+      renderujListePrzystankow(zakladka);
+    } else if (zakladka === 'linie') {
+      renderujLinie();
+    }
+  }
 
-        // Ładowanie linii
-        async function zaladujLinie() {
-            const miasto = getAktualneMiasto();
-            const lineSelect = document.getElementById('lineSelect');
-            lineSelect.innerHTML = '<option value="">Wybierz linię...</option>';
+  function renderujUlubione() {
+    const box = document.getElementById('sekcja-ulubionych');
+    const ids = pobierzUlubione();
+    zapiszUlubione(ids);
+    if (ids.length === 0) {
+      box.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px; padding: 6px;">Brak ulubionych przystanków.</div>';
+      return;
+    }
+    box.innerHTML = ids.map(id => {
+      const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
+      if (!p) return '';
+      return `<div class="wb-stop-card" onclick="otworzRozklad('${p.id}')"><div>⭐ ${p.nazwa}</div><div style="font-size:12px; color:#38bdf8;">Rozkład →</div></div>`;
+    }).join('');
+  }
 
-            try {
-                const res = await fetch(`/api/linie?city=${miasto}`);
-                const linie = await res.json();
+  function renderujListePrzystankow(tryb) {
+    const filtr = document.getElementById('filtr-szuflady').value.toLowerCase();
+    let lista = [...wszystkiePrzystanki];
 
-                linie.forEach(l => {
-                    const option = document.createElement('option');
-                    option.value = l.id;
-                    option.textContent = `Linia ${l.numer} - ${l.nazwa}`;
-                    lineSelect.appendChild(option);
-                });
-            } catch (err) {
-                console.error('Błąd ładowania linii:', err);
-            }
+    if (tryb === 'ulubione') {
+      const ids = pobierzUlubione();
+      lista = lista.filter(p => ids.includes(String(p.id)));
+    } else if (tryb === 'poblizu') {
+      lista = lista.map(p => {
+        const dLat = p.lat - mojaPozycja.lat;
+        const dLng = p.lng - mojaPozycja.lng;
+        const odlegloscKm = Math.sqrt(dLat*dLat + dLng*dLng) * 111;
+        return { ...p, odlegloscKm };
+      }).sort((a, b) => a.odlegloscKm - b.odlegloscKm);
+
+      const wPromieniu = lista.filter(p => p.odlegloscKm <= 1.0);
+      lista = (wPromieniu.length > 0 ? wPromieniu : lista).slice(0, 10);
+    }
+
+    if (filtr) lista = lista.filter(p => p.nazwa.toLowerCase().includes(filtr));
+
+    document.getElementById('szuflada-lista').innerHTML = lista.map(p => `
+      <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
+        <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:var(--secondary-text);">ID: ${p.id} ${p.odlegloscKm !== undefined ? '• ' + p.odlegloscKm.toFixed(2) + ' km' : ''}</div></div>
+      </div>
+    `).join('');
+  }
+
+  function renderujLinie() {
+    const kontener = document.getElementById('linie-kontener');
+    if (!wszystkieLinie.length) {
+      kontener.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px;">Brak linii.</div>';
+      return;
+    }
+
+    const unikalneLinieMap = new Map();
+    wszystkieLinie.forEach(l => {
+      const numer = String(l.numer).trim();
+      if (!unikalneLinieMap.has(numer)) {
+        unikalneLinieMap.set(numer, l);
+      }
+    });
+
+    const posortowane = Array.from(unikalneLinieMap.values()).sort((a, b) => {
+      const numA = parseInt(a.numer, 10);
+      const numB = parseInt(b.numer, 10);
+      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+      return String(a.numer).localeCompare(String(b.numer), 'pl');
+    });
+
+    kontener.innerHTML = posortowane.map(l => `
+      <div class="wb-line-box" onclick="pokazRozkladLinii('${l.id}', '${l.numer}')">${l.numer}</div>
+    `).join('');
+  }
+
+  function pokazRozkladLinii(routeId, numerLinii) {
+    aktualnyPrzystanekId = null;
+    document.getElementById('btn-ulubiony-modal').style.display = 'none';
+    document.getElementById('modal-dni-filtr').style.display = 'none';
+    document.getElementById('modal-nazwa').innerText = 'Linia ' + numerLinii;
+    document.getElementById('modal-id').innerText = 'Przystanki na trasie';
+    document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie...</div>';
+    document.getElementById('modal-rozklad').style.display = 'flex';
+
+    fetch(`/api/${aktywneMiasto}/linia/` + encodeURIComponent(routeId) + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(res => res.json())
+      .then(data => {
+        if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
+          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak przystanków.</div>';
+          return;
         }
+        document.getElementById('modal-odjazdy').innerHTML = data.przystankiDlaLinii.map(stopId => {
+          const p = wszystkiePrzystanki.find(x => String(x.id) === String(stopId));
+          return `
+            <div class="wb-stop-card" style="margin:0; padding:10px;" onclick="otworzRozklad('${stopId}')">
+              <div>🚏 <strong>${p ? p.nazwa : stopId}</strong></div>
+              <div style="font-size:12px; color:#38bdf8;">Rozkład →</div>
+            </div>
+          `;
+        }).join('');
+      });
+  }
 
-        // Pobieranie odjazdów dla przystanku
-        window.pobierzOdjazdy = async function(stopId) {
-            const miasto = getAktualneMiasto();
-            const container = document.getElementById('odjazdy-container');
-            container.innerHTML = '<p>Ładowanie odjazdów...</p>';
+  function zmienTypDniaModal(typ) {
+    wybranyTypDnia = typ;
+    aktualizujPrzyciskiDni();
+    if (aktualnyPrzystanekId) pobierzOdjazdyDlaPrzystanku(aktualnyPrzystanekId);
+  }
 
-            try {
-                const res = await fetch(`/api/odjazdy/${stopId}?city=${miasto}`);
-                const odjazdy = await res.json();
-
-                if (odjazdy.length === 0) {
-                    container.innerHTML = '<p>Brak nadchodzących odjazdów.</p>';
-                    return;
-                }
-
-                let html = '<h4>Najbliższe odjazdy:</h4>';
-                odjazdy.forEach(o => {
-                    html += `
-                        <div class="odjazd-item">
-                            <span><b>Linia ${o.linia}</b> (${o.kierunek})</span>
-                            <span><b>${o.minutDoOdjazdu} min</b> (${o.godzina})</span>
-                        </div>
-                    `;
-                });
-                container.innerHTML = html;
-            } catch (err) {
-                console.error('Błąd odjazdów:', err);
-                container.innerHTML = '<p>Nie udało się pobrać odjazdów.</p>';
-            }
-        };
-
-        // Zmiana miasta w selektorze
-        document.getElementById('citySelect').addEventListener('change', () => {
-            zaladujPrzystanki();
-            zaladujLinie();
-            document.getElementById('odjazdy-container').innerHTML = '<p style="text-align: center; color: #888;">Zmieniono miasto. Wybierz przystanek.</p>';
-        });
-
-        // Przycisk GPS (aktywacja geolokalizacji na żądanie)
-        document.getElementById('gpsBtn').addEventListener('click', () => {
-            if (!navigator.geolocation) {
-                alert('Geolokalizacja nie jest wspierana przez Twoją przeglądarkę.');
-                return;
-            }
-            navigator.geolocation.getCurrentPosition(position => {
-                const lat = position.coords.latitude;
-                const lng = position.coords.longitude;
-                map.setView([lat, lng], 15);
-
-                if (userLocationMarker) {
-                    userLocationMarker.setLatLng([lat, lng]);
-                } else {
-                    userLocationMarker = L.marker([lat, lng], {
-                        icon: L.divIcon({ className: 'user-gps-marker', html: '🔵', iconSize: [20, 20] })
-                    }).addTo(map).bindPopup('Twoja lokalizacja');
-                }
-            }, () => {
-                alert('Nie udało się pobrać Twojej lokalizacji.');
-            });
-        });
-
-        // Przełącznik motywu ciemnego/jasnego
-        document.getElementById('themeToggle').addEventListener('click', () => {
-            const currentTheme = document.documentElement.getAttribute('data-theme');
-            document.documentElement.setAttribute('data-theme', currentTheme === 'dark' ? 'light' : 'dark');
-        });
-
-        // Startowe ładowanie danych przy starcie strony
-        zaladujPrzystanki();
-        zaladujLinie();
-    </script>
-</body>
-</html>
+  function otworzRozklad(id) {
+    aktualnyPrzystanekId = id;
+    const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
+    document.getElementById('btn-ulubiony-modal').style.display = 'inline-block';
+    docume

@@ -237,7 +237,6 @@
     </div>
 
     <div class="wb-grid-2x2">
-      <!-- Kliknięcie w ten kafelek bezpośrednio wywołuje geolokalizację z poziomu gestu użytkownika -->
       <button class="wb-tile" onclick="uruchomGPS(); przelaczZakladke('poblizu');">
         <div style="font-size: 18px;">📍</div>
         <div style="font-weight: bold; margin-top: 4px;">W pobliżu</div>
@@ -311,7 +310,7 @@
 <script>
   let wszystkiePrzystanki = [];
   let wszystkieLinie = [];
-  let mojaPozycja = { lat: 50.7714, lng: 16.2843 }; // Domyślnie Wałbrzych Centrum
+  let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
   let gpsWatchId = null;
   let mapa = null;
   let userMarker = null;
@@ -492,7 +491,17 @@
       kontener.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px;">Brak linii.</div>';
       return;
     }
-    const posortowane = [...wszystkieLinie].sort((a, b) => {
+
+    // Usuwanie duplikatów po numerze linii przy użyciu Map / Set
+    const unikalneLinieMap = new Map();
+    wszystkieLinie.forEach(l => {
+      const numer = String(l.numer).trim();
+      if (!unikalneLinieMap.has(numer)) {
+        unikalneLinieMap.set(numer, l);
+      }
+    });
+
+    const posortowane = Array.from(unikalneLinieMap.values()).sort((a, b) => {
       const numA = parseInt(a.numer, 10);
       const numB = parseInt(b.numer, 10);
       if (!isNaN(numA) && !isNaN(numB)) return numA - numB;

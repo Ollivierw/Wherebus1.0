@@ -16,19 +16,24 @@ let routes = [];
 let trips = [];
 let stopTimes = [];
 let calendar = [];
-let calendarDates = [];
 
 function zaladujGTFS() {
   const zipPath = path.join(__dirname, 'gtfs.zip');
   const gtfsDir = path.join(__dirname, 'gtfs');
 
+  console.log('Szukam pliku GTFS pod ścieżką:', zipPath);
+  console.log('Czy plik gtfs.zip istnieje?', fs.existsSync(zipPath));
+
   if (fs.existsSync(zipPath)) {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
+      console.log('Plik gtfs.zip został pomyślnie rozpakowany!');
     } catch (e) {
-      console.error('Błąd ZIP:', e);
+      console.error('Błąd podczas rozpakowywania ZIP:', e);
     }
+  } else {
+    console.error('BŁĄD: Nie znaleziono pliku gtfs.zip w katalogu głównym!');
   }
 
   try {
@@ -42,9 +47,10 @@ function zaladujGTFS() {
     trips = wczytajPlik('trips.txt');
     stopTimes = wczytajPlik('stop_times.txt');
     calendar = wczytajPlik('calendar.txt');
-    calendarDates = wczytajPlik('calendar_dates.txt');
+    
+    console.log(`Załadowano przystanków: ${stops.length}, linii: ${routes.length}, kursów: ${trips.length}`);
   } catch (err) {
-    console.error('Błąd GTFS:', err);
+    console.error('Błąd parsowania GTFS:', err);
   }
 
   app.listen(PORT, '0.0.0.0', () => {
@@ -58,18 +64,9 @@ function czasNaSekundy(timeStr) {
   return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
 }
 
-// Określanie typu dnia na podstawie daty (roboczy, sobota, niedziela/święto)
-function pobierzTypDnia(dataStr) {
-  const d = dataStr ? new Date(dataStr) : new Date();
-  const dzienTygodnia = d.getDay(); // 0 = niedziela, 1-5 = robocze, 6 = sobota
-  if (dzienTygodnia === 0) return 'niedziela';
-  if (dzienTygodnia === 6) return 'sobota';
-  return 'roboczy';
-}
-
 function sprawdzServiceIdDlaDnia(serviceId, typDnia) {
   const cal = calendar.find(c => c.service_id === serviceId);
-  if (!cal) return true; // Jeśli brak kalendarza, traktuj jako dostępny
+  if (!cal) return true;
 
   if (typDnia === 'roboczy') {
     return cal.monday === '1' || cal.tuesday === '1' || cal.wednesday === '1' || cal.thursday === '1' || cal.friday === '1';
@@ -101,7 +98,7 @@ app.get('/api/linie', (req, res) => {
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
   const userTimeZone = req.query.tz || 'Europe/Warsaw';
-  const typDnia = pobierzTypDnia(req.query.date);
+  const typDnia = req.query.date || 'roboczy';
 
   let aktualnaGodzina = req.query.time;
   if (!aktualnaGodzina) {
@@ -124,7 +121,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
       const trip = tripsMap.get(st.trip_id);
       if (!trip) return null;
 
-      // Sprawdzenie kalendarza dla danego dnia
       if (!sprawdzServiceIdDlaDnia(trip.service_id, typDnia)) return null;
 
       const sekundyOdjazdu = czasNaSekundy(st.departure_time);
@@ -143,7 +139,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
     })
     .filter(Boolean);
 
-  // Usuwanie duplikatów
   const unikalneMap = new Map();
   suroweOdjazdy.forEach(o => {
     const klucz = `${o.linia}-${o.kierunek}-${o.godzina}`;

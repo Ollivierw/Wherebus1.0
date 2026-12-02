@@ -4,8 +4,9 @@
   "description": "PWA dla transportu publicznego w Walbrzychu",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
-  },
+  "start": "node --max-old-space-size=2048 server.js"
+},
+
   "dependencies": {
     "adm-zip": "^0.5.10",
     "cors": "^2.8.5",

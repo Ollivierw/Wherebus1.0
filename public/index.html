@@ -312,7 +312,6 @@
   let wszystkieLinie = [];
   let aktywneMiasto = 'walbrzych';
   let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
-  let gpsWatchId = null;
   let mapa = null;
   let userMarker = null;
   let aktualnyPrzystanekId = null;
@@ -382,25 +381,36 @@
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
     if (!navigator.geolocation) {
-      statusEl.innerText = 'Brak GPS w przeglądarce';
+      if (statusEl) statusEl.innerText = 'Brak GPS w przeglądarce';
+      alert('Geolokalizacja nie jest wspierana przez Twoją przeglądarkę.');
       return;
     }
-    statusEl.innerText = 'Pobieranie GPS...';
+    if (statusEl) statusEl.innerText = 'Pobieranie GPS...';
 
     navigator.geolocation.getCurrentPosition(
       pos => {
         mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        statusEl.innerText = 'GPS aktywny ✓';
-        if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+        if (statusEl) statusEl.innerText = 'GPS aktywny ✓';
+        
+        if (mapa) {
+          mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
+          if (userMarker) {
+            userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
+          } else {
+            userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
+          }
+        }
+
         if (aktualnyTrybPrzystankow === 'poblizu') {
           renderujListePrzystankow('poblizu');
         }
       },
       err => {
         console.warn('Błąd GPS:', err.message);
-        statusEl.innerText = 'Brak zgody / GPS niedostępny';
+        if (statusEl) statusEl.innerText = 'Brak zgody / GPS niedostępny';
+        alert('Nie udało się pobrać Twojej lokalizacji. Sprawdź uprawnienia GPS w przeglądarce.');
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   }
 
@@ -542,21 +552,4 @@
           return `
             <div class="wb-stop-card" style="margin:0; padding:10px;" onclick="otworzRozklad('${stopId}')">
               <div>🚏 <strong>${p ? p.nazwa : stopId}</strong></div>
-              <div style="font-size:12px; color:#38bdf8;">Rozkład →</div>
-            </div>
-          `;
-        }).join('');
-      });
-  }
-
-  function zmienTypDniaModal(typ) {
-    wybranyTypDnia = typ;
-    aktualizujPrzyciskiDni();
-    if (aktualnyPrzystanekId) pobierzOdjazdyDlaPrzystanku(aktualnyPrzystanekId);
-  }
-
-  function otworzRozklad(id) {
-    aktualnyPrzystanekId = id;
-    const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
-    document.getElementById('btn-ulubiony-modal').style.display = 'inline-block';
-    docum
+              <div style="fon

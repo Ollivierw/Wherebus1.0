@@ -89,7 +89,7 @@
 
 <div id="splash-screen">
   <div class="splash-logo">🚌 WhereBus</div>
-  <div class="splash-sub">Komunikacja miejska w Polsce</div>
+  <div class="splash-sub">Wałbrzych</div>
   <div class="spinner"></div>
 </div>
 
@@ -189,6 +189,9 @@
     const splash = document.getElementById('splash-screen');
     if (splash) splash.classList.add('hidden');
   }
+
+  // BEZPIECZNIK AWARYJNY: schowaj splash screen po 1.5 sekundy bezwarunkowo!
+  setTimeout(ukryjSplash, 1500);
 
   function wykryjDzisiejszyTypDnia() {
     const dzien = new Date().getDay();
@@ -433,11 +436,4 @@
         document.getElementById('licznik-danych').innerText = `${wszystkieLinie.length} linii`;
         renderujUlubione();
         renderujLinie();
-        ukryjSplash();
-      })
-      .catch(() => {
-        ukryjSplash();
-      });
-  }
-
-  document.getElementByI
+   

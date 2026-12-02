@@ -11,7 +11,6 @@ const PORT = process.env.PORT || 8080;
 app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Obiekt przechowujący dane GTFS dla poszczególnych miast w pamięci RAM
 const db = {};
 
 function znajdzPlikRekurencyjnie(dir, nazwaPliku) {
@@ -29,15 +28,24 @@ function znajdzPlikRekurencyjnie(dir, nazwaPliku) {
   return null;
 }
 
-function wczytajGtfsDlaMiasta(nazwaMiasta, nazwaPlikuZip) {
-  const zipPath = path.join(__dirname, nazwaPlikuZip);
+function wczytajGtfsDlaMiasta(nazwaMiasta, mozliweSciezkiZipu) {
+  let wybranaSciezkaZipu = null;
+
+  for (const sciezka of mozliweSciezkiZipu) {
+    const pelna = path.join(__dirname, sciezka);
+    if (fs.existsSync(pelna)) {
+      wybranaSciezkaZipu = pelna;
+      break;
+    }
+  }
+
   const gtfsDir = path.join(__dirname, `gtfs_${nazwaMiasta}`);
 
-  if (fs.existsSync(zipPath)) {
+  if (wybranaSciezkaZipu) {
     try {
-      const zip = new AdmZip(zipPath);
+      const zip = new AdmZip(wybranaSciezkaZipu);
       zip.extractAllTo(gtfsDir, true);
-      console.log(`Rozpakowano ${nazwaPlikuZip} dla miasta: ${nazwaMiasta}`);
+      console.log(`Rozpakowano ${wybranaSciezkaZipu} dla miasta: ${nazwaMiasta}`);
     } catch (e) {
       console.error(`Błąd ZIP dla ${nazwaMiasta}:`, e);
       return;
@@ -45,7 +53,7 @@ function wczytajGtfsDlaMiasta(nazwaMiasta, nazwaPlikuZip) {
   }
 
   if (!fs.existsSync(gtfsDir)) {
-    console.log(`Brak folderu lub archiwum GTFS dla miasto: ${nazwaMiasta} (${nazwaPlikuZip})`);
+    console.log(`Brak folderu lub archiwum GTFS dla miasta: ${nazwaMiasta}`);
     return;
   }
 
@@ -79,10 +87,8 @@ function wczytajGtfsDlaMiasta(nazwaMiasta, nazwaPlikuZip) {
 }
 
 function zaladujWszystkieMiasta() {
-  // Rejestracja miast – sprawdza pliki ZIP w katalogu głównym
-  wczytajGtfsDlaMiasta('wroclaw', 'wroclaw-gtfs.zip');
-  wczytajGtfsDlaMiasta('walbrzych', 'walbrzych-gtfs.zip');
-  wczytajGtfsDlaMiasta('default', 'gtfs.zip'); // Awaryjny/domyślny plik
+  wczytajGtfsDlaMiasta('wroclaw', ['wroclaw-gtfs.zip', 'wroclaw.zip']);
+  wczytajGtfsDlaMiasta('walbrzych', ['gtfs.zip', 'walbrzych-gtfs.zip', 'Data/Wałbrzych/gtfs.zip']);
 }
 
 function czasNaSekundy(timeStr) {
@@ -106,10 +112,9 @@ function sprawdzServiceIdDlaDnia(calendar, serviceId, typDnia) {
   return true;
 }
 
-// Funkcja pomocnicza pobierająca dane dla odpowiedniego miasta (domyślnie wroclaw)
 function getCityData(req) {
   const city = (req.query.city || 'wroclaw').toLowerCase();
-  return db[city] || db['wroclaw'] || db['default'] || { stops: [], routes: [], trips: [], stopTimes: [], calendar: [] };
+  return db[city] || db['wroclaw'] || { stops: [], routes: [], trips: [], stopTimes: [], calendar: [] };
 }
 
 app.get('/api/przystanki', (req, res) => {
@@ -200,11 +205,9 @@ app.get('/api/linia/:routeId', (req, res) => {
   res.json({ routeId, przystankiDlaLinii: Array.from(new Set(przystankiDlaLinii)) });
 });
 
-// 1. URUCHAMIAMY SERWER NA PORCIE
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`WhereBus działa na porcie ${PORT}`);
 });
 
-// 2. WCZYTAMY DANE GTFS W TLE
 zaladujWszystkieMiasta();
-                          
+        

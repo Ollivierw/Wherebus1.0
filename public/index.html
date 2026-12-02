@@ -367,7 +367,7 @@
     btn.innerText = czyUlubiony ? '⭐' : '☆';
   }
 
-  function zmienMiasto( miasto ) {
+  function zmienMiasto(miasto) {
     aktywneMiasto = miasto;
     wszystkiePrzystanki = [];
     wszystkieLinie = [];
@@ -530,7 +530,7 @@
     document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie...</div>';
     document.getElementById('modal-rozklad').style.display = 'flex';
 
-    fetch(`/api/${aktywneMiasto}/linia/` + encodeURIComponent(routeId) + '?t=' + Date.now(), { cache: 'no-store' })
+    fetch(`/api/linia/` + encodeURIComponent(routeId) + `?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
@@ -559,4 +559,4 @@
     aktualnyPrzystanekId = id;
     const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
     document.getElementById('btn-ulubiony-modal').style.display = 'inline-block';
-    docume
+    docum

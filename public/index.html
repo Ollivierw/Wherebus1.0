@@ -73,7 +73,6 @@
 </head>
 <body>
 
-
 <div id="app">
   <div class="wb-header">
     <span>📍 WhereBus</span>
@@ -108,7 +107,7 @@
   </div>
 
   <div id="widok-szuflada" class="wb-screen" style="display:none;">
-    <input type="text" id="filtr-szuflady" class="wb-search-input" placeholder="Szukaj na liście...">
+    <input type="text" id="filtr-szuflady" class="wb-search-input" placeholder="Szukaj na liście..." oninput="renderujListePrzystankow(aktualnyTrybPrzystankow)">
     <div id="szuflada-lista"></div>
   </div>
 
@@ -165,14 +164,7 @@
   let userMarker = null;
   let aktualnyPrzystanekId = null;
   let wybranyTypDnia = wykryjDzisiejszyTypDnia();
-
-  function ukryjSplash() {
-    const splash = document.getElementById('splash-screen');
-    if (splash) splash.classList.add('hidden');
-  }
-
-  // BEZPIECZNIK AWARYJNY: schowaj splash screen po 1.5 sekundy bezwarunkowo!
-  setTimeout(ukryjSplash, 1500);
+  let aktualnyTrybPrzystankow = 'przystanki';
 
   function wykryjDzisiejszyTypDnia() {
     const dzien = new Date().getDay();
@@ -238,6 +230,7 @@
   }
 
   function przelaczZakladke(zakladka) {
+    aktualnyTrybPrzystankow = zakladka;
     const zakladki = ['start', 'przystanki', 'mapa', 'linie', 'ustawienia'];
     document.querySelectorAll('.wb-nav-item').forEach((el, idx) => {
       el.classList.toggle('active', zakladki[idx] === zakladka || (zakladki[idx] === 'przystanki' && (zakladka === 'poblizu' || zakladka === 'ulubione')));
@@ -417,4 +410,31 @@
         document.getElementById('licznik-danych').innerText = `${wszystkieLinie.length} linii`;
         renderujUlubione();
         renderujLinie();
-   
+      })
+      .catch(err => {
+        console.error('Błąd pobierania danych:', err);
+        document.getElementById('licznik-danych').innerText = 'Błąd API';
+      });
+  }
+
+  // Inicjalizacja po załadowaniu DOM
+  document.addEventListener("DOMContentLoaded", () => {
+    uruchomGPS();
+    pobierzWszystkieDane();
+
+    // Szybka obsługa wyszukiwarki na ekranie głównym
+    const glowneSzukanie = document.getElementById('glowne-szukanie');
+    if (glowneSzukanie) {
+      glowneSzukanie.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val.length > 0) {
+          przelaczZakladke('przystanki');
+          document.getElementById('filtr-szuflady').value = val;
+          renderujListePrzystankow('przystanki');
+        }
+      });
+    }
+  });
+</script>
+</body>
+</html>

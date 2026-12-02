@@ -11,11 +11,8 @@ const PORT = process.env.PORT || 8080;
 app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
 
-let stops = [];
-let routes = [];
-let trips = [];
-let stopTimes = [];
-let calendar = [];
+// Obiekt przechowujący dane GTFS dla poszczególnych miast w pamięci RAM
+const db = {};
 
 function znajdzPlikRekurencyjnie(dir, nazwaPliku) {
   if (!fs.existsSync(dir)) return null;
@@ -32,17 +29,24 @@ function znajdzPlikRekurencyjnie(dir, nazwaPliku) {
   return null;
 }
 
-function zaladujGTFS() {
-  const zipPath = path.join(__dirname, 'gtfs.zip');
-  const gtfsDir = path.join(__dirname, 'gtfs');
+function wczytajGtfsDlaMiasta(nazwaMiasta, nazwaPlikuZip) {
+  const zipPath = path.join(__dirname, nazwaPlikuZip);
+  const gtfsDir = path.join(__dirname, `gtfs_${nazwaMiasta}`);
 
   if (fs.existsSync(zipPath)) {
     try {
       const zip = new AdmZip(zipPath);
       zip.extractAllTo(gtfsDir, true);
+      console..log(`Rozpakowano ${nazwaPlikuZip} dla miasta: ${nazwaMiasta}`);
     } catch (e) {
-      console.error('Błąd ZIP:', e);
+      console.error(`Błąd ZIP dla ${nazwaMiasta}:`, e);
+      return;
     }
+  }
+
+  if (!fs.existsSync(gtfsDir)) {
+    console.log(`Brak folderu lub archiwum GTFS dla miasto: ${nazwaMiasta} (${nazwaPlikuZip})`);
+    return;
   }
 
   const wczytajPlik = (nazwa) => {
@@ -61,15 +65,24 @@ function zaladujGTFS() {
   };
 
   try {
-    stops = wczytajPlik('stops.txt');
-    routes = wczytajPlik('routes.txt');
-    trips = wczytajPlik('trips.txt');
-    stopTimes = wczytajPlik('stop_times.txt');
-    calendar = wczytajPlik('calendar.txt');
-    console.log(`GTFS Załadowany: Przystanki: ${stops.length}, Linie: ${routes.length}`);
+    db[nazwaMiasta] = {
+      stops: wczytajPlik('stops.txt'),
+      routes: wczytajPlik('routes.txt'),
+      trips: wczytajPlik('trips.txt'),
+      stopTimes: wczytajPlik('stop_times.txt'),
+      calendar: wczytajPlik('calendar.txt')
+    };
+    console.log(`GTFS Załadowany [${nazwaMiasta}]: Przystanki: ${db[nazwaMiasta].stops.length}, Linie: ${db[nazwaMiasta].routes.length}`);
   } catch (err) {
-    console.error('Błąd parsowania GTFS:', err);
+    console.error(`Błąd parsowania GTFS dla ${nazwaMiasta}:`, err);
   }
+}
+
+function zaladujWszystkieMiasta() {
+  // Rejestracja miast – sprawdza pliki ZIP w katalogu głównym
+  wczytajGtfsDlaMiasta('wroclaw', 'wroclaw-gtfs.zip');
+  wczytajGtfsDlaMiasta('walbrzych', 'walbrzych-gtfs.zip');
+  wczytajGtfsDlaMiasta('default', 'gtfs.zip'); // Awaryjny/domyślny plik
 }
 
 function czasNaSekundy(timeStr) {
@@ -78,8 +91,8 @@ function czasNaSekundy(timeStr) {
   return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
 }
 
-function sprawdzServiceIdDlaDnia(serviceId, typDnia) {
-  if (!calendar.length) return true;
+function sprawdzServiceIdDlaDnia(calendar, serviceId, typDnia) {
+  if (!calendar || !calendar.length) return true;
   const cal = calendar.find(c => String(c.service_id) === String(serviceId));
   if (!cal) return true;
 
@@ -93,8 +106,15 @@ function sprawdzServiceIdDlaDnia(serviceId, typDnia) {
   return true;
 }
 
+// Funkcja pomocnicza pobierająca dane dla odpowiedniego miasta (domyślnie wroclaw)
+function getCityData(req) {
+  const city = (req.query.city || 'wroclaw').toLowerCase();
+  return db[city] || db['wroclaw'] || db['default'] || { stops: [], routes: [], trips: [], stopTimes: [], calendar: [] };
+}
+
 app.get('/api/przystanki', (req, res) => {
-  res.json(stops.map(s => ({
+  const data = getCityData(req);
+  res.json(data.stops.map(s => ({
     id: s.stop_id,
     nazwa: s.stop_name,
     lat: parseFloat(s.stop_lat),
@@ -103,7 +123,8 @@ app.get('/api/przystanki', (req, res) => {
 });
 
 app.get('/api/linie', (req, res) => {
-  res.json(routes.map(r => ({
+  const data = getCityData(req);
+  res.json(data.routes.map(r => ({
     id: r.route_id,
     numer: r.route_short_name || r.route_long_name || r.route_id,
     nazwa: r.route_long_name || ''
@@ -112,6 +133,7 @@ app.get('/api/linie', (req, res) => {
 
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const stopId = req.params.stopId;
+  const data = getCityData(req);
   const userTimeZone = req.query.tz || 'Europe/Warsaw';
   const typDnia = req.query.date || 'roboczy';
 
@@ -127,15 +149,15 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   }
 
   const terazSekundy = czasNaSekundy(aktualnaGodzina);
-  const tripsMap = new Map(trips.map(t => [String(t.trip_id), t]));
-  const routesMap = new Map(routes.map(r => [String(r.route_id), r]));
+  const tripsMap = new Map(data.trips.map(t => [String(t.trip_id), t]));
+  const routesMap = new Map(data.routes.map(r => [String(r.route_id), r]));
 
-  const suroweOdjazdy = stopTimes
+  const suroweOdjazdy = data.stopTimes
     .filter(st => String(st.stop_id) === String(stopId))
     .map(st => {
       const trip = tripsMap.get(String(st.trip_id));
       if (!trip) return null;
-      if (!sprawdzServiceIdDlaDnia(trip.service_id, typDnia)) return null;
+      if (!sprawdzServiceIdDlaDnia(data.calendar, trip.service_id, typDnia)) return null;
 
       const sekundyOdjazdu = czasNaSekundy(st.departure_time);
       const roznicaSekund = sekundyOdjazdu - terazSekundy;
@@ -168,19 +190,21 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
 
 app.get('/api/linia/:routeId', (req, res) => {
   const routeId = req.params.routeId;
-  const tripIds = new Set(trips.filter(t => String(t.route_id) === String(routeId)).map(t => String(t.trip_id)));
+  const data = getCityData(req);
+  const tripIds = new Set(data.trips.filter(t => String(t.route_id) === String(routeId)).map(t => String(t.trip_id)));
   
-  const przystankiDlaLinii = stopTimes
+  const przystankiDlaLinii = data.stopTimes
     .filter(st => tripIds.has(String(st.trip_id)))
     .map(st => st.stop_id);
 
   res.json({ routeId, przystankiDlaLinii: Array.from(new Set(przystankiDlaLinii)) });
 });
 
-// 1. NATYCHMIAST URUCHAMIAMY SERWER NA PORCIE
+// 1. URUCHAMIAMY SERWER NA PORCIE
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`WhereBus działa na porcie ${PORT}`);
 });
 
 // 2. WCZYTAMY DANE GTFS W TLE
-zaladujGTFS();
+zaladujWszystkieMiasta();
+                          

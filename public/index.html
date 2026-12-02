@@ -240,7 +240,7 @@
       <button class="wb-tile" onclick="przelaczZakladke('poblizu')">
         <div style="font-size: 18px;">📍</div>
         <div style="font-weight: bold; margin-top: 4px;">W pobliżu</div>
-        <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Szukam GPS...</div>
+        <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Pobieranie GPS...</div>
       </button>
       <button class="wb-tile" onclick="przelaczZakladke('ulubione')">
         <div style="font-size: 18px;">⭐</div>
@@ -269,7 +269,6 @@
 
   <div id="widok-ustawienia" class="wb-screen" style="display:none;">
     <div style="font-weight: bold; font-size: 15px; margin-bottom: 6px;">Ustawienia</div>
-    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="przelaczMotyw()">🌓 Przełącz motyw (Ciemny / Jasny)</button>
     <button class="wb-tile" style="width: 100%; text-align: center;" onclick="uruchomGPS()">Odśwież GPS</button>
     <button class="wb-tile" style="width: 100%; text-align: center;" onclick="wymusOdswiezenieCache()">Wymuś świeże dane</button>
   </div>
@@ -310,7 +309,7 @@
 <script>
   let wszystkiePrzystanki = [];
   let wszystkieLinie = [];
-  let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+  let mojaPozycja = { lat: 50.7714, lng: 16.2843 }; // Domyślnie Wałbrzych Centrum
   let gpsWatchId = null;
   let mapa = null;
   let userMarker = null;
@@ -376,18 +375,21 @@
       statusEl.innerText = 'Brak GPS';
       return;
     }
-    statusEl.innerText = 'Szukam GPS...';
+    statusEl.innerText = 'Pobieranie GPS...';
 
     if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
 
-    gpsWatchId = navigator.geolocation.watchPosition(
+    navigator.geolocation.getCurrentPosition(
       pos => {
         mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         statusEl.innerText = 'GPS aktywny';
         if (mapa && userMarker) userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
       },
-      () => { statusEl.innerText = 'Wałbrzych (Centrum)'; },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 10000 }
+      err => {
+        console.warn('GPS niedostępny, używam Wałbrzych Centrum:', err.message);
+        statusEl.innerText = 'Wałbrzych (Centrum)';
+      },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
     );
   }
 
@@ -550,4 +552,4 @@
   function pobierzOdjazdyDlaPrzystanku(id) {
     document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie odjazdów...</div>';
 
-    fe
+    fetch('/api/odjazdy

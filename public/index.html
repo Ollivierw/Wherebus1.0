@@ -174,6 +174,7 @@
     }
 
     .wb-lines-grid { 
+      display: grid;
       grid-template-columns: repeat(4, 1fr); 
       gap: 8px; 
     }
@@ -342,7 +343,8 @@
 
   function zapiszUlubione(ids) {
     localStorage.setItem('wb_ulubione', JSON.stringify(ids));
-    document.getElementById('licznik-ulubionych').innerText = ids.length + ' zapisanych';
+    const el = document.getElementById('licznik-ulubionych');
+    if (el) el.innerText = ids.length + ' zapisanych';
   }
 
   function przelaczUlubionyModal() {
@@ -361,6 +363,7 @@
 
   function aktualizujGwiazdkeModal(idStr) {
     const btn = document.getElementById('btn-ulubiony-modal');
+    if (!btn) return;
     const czyUlubiony = pobierzUlubione().includes(String(idStr));
     btn.innerText = czyUlubiony ? '⭐' : '☆';
   }
@@ -384,13 +387,10 @@
     pobierzWszystkieDane();
   }
 
-    function kliknietoPoblizu() {
-    // 1. NAJPIERW żądanie GPS w bezpośrednim geście kliknięcia
+  function kliknietoPoblizu() {
     uruchomGPS();
-    // 2. DOPIERO POTEM zmiana zakładki
     przelaczZakladke('poblizu');
   }
-
 
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
@@ -485,6 +485,7 @@
 
   function renderujUlubione() {
     const box = document.getElementById('sekcja-ulubionych');
+    if (!box) return;
     const ids = pobierzUlubione();
     zapiszUlubione(ids);
     if (ids.length === 0) {
@@ -499,7 +500,8 @@
   }
 
   function renderujListePrzystankow(tryb) {
-    const filtr = document.getElementById('filtr-szuflady').value.toLowerCase();
+    const filtrEl = document.getElementById('filtr-szuflady');
+    const filtr = filtrEl ? filtrEl.value.toLowerCase() : '';
     let lista = [...wszystkiePrzystanki];
 
     if (tryb === 'ulubione') {
@@ -519,15 +521,19 @@
 
     if (filtr) lista = lista.filter(p => p.nazwa.toLowerCase().includes(filtr));
 
-    document.getElementById('szuflada-lista').innerHTML = lista.map(p => `
-      <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
-        <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:var(--secondary-text);">ID: ${p.id} ${p.odlegloscKm !== undefined ? '• ' + p.odlegloscKm.toFixed(2) + ' km' : ''}</div></div>
-      </div>
-    `).join('');
+    const szufladaLista = document.getElementById('szuflada-lista');
+    if (szufladaLista) {
+      szufladaLista.innerHTML = lista.map(p => `
+        <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
+          <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:var(--secondary-text);">ID: ${p.id} ${p.odlegloscKm !== undefined ? '• ' + p.odlegloscKm.toFixed(2) + ' km' : ''}</div></div>
+        </div>
+      `).join('');
+    }
   }
 
   function renderujLinie() {
     const kontener = document.getElementById('linie-kontener');
+    if (!kontener) return;
     if (!wszystkieLinie.length) {
       kontener.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px;">Brak linii.</div>';
       return;
@@ -565,26 +571,4 @@
     fetch(`/api/linia/` + encodeURIComponent(routeId) + `?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
-        if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
-          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak przystanków.</div>';
-          return;
-        }
-        document.getElementById('modal-odjazdy').innerHTML = da
-          if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then(registrations => {
-      for (let reg of registrations) {
-        reg.unregister();
-      }
-    });
-          }
-        if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/pwabuilder-sw.js')
-      .then(reg => console.log('Service Worker pwabuilder-sw.js zarejestrowany! Zakres:', reg.scope))
-      .catch(err => console.log('Błąd rejestracji Service Workera:', err));
-  });
-        }
-        
-</script>
-        </body>
-            </html>
+        if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.leng

@@ -41,6 +41,24 @@
       display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 16px; z-index: 10;
     }
 
+    .wb-city-selector {
+      background: var(--card-bg);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+
+    .wb-city-selector:hover {
+      border-color: #38bdf8;
+    }
+
     .wb-screen {
       flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch;
     }
@@ -92,14 +110,14 @@
 <body>
   <div id="app">
   <div class="wb-header">
-    <div style="display: flex; align-items: center; gap: 8px;">
-      <span>📍 WhereBus</span>
-      <select id="wybor-miasta" style="background: var(--card-bg); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; padding: 4px 8px; font-size: 12px; outline: none;" onchange="zmienMiasto(this.value)">
-        <option value="walbrzych" selected>Wałbrzych</option>
-        <option value="wroclaw">Wrocław</option>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span style="font-size: 18px;">🚍</span>
+      <select id="wybor-miasta" class="wb-city-selector" onchange="zmienMiasto(this.value)">
+        <option value="walbrzych" selected>📍 Wałbrzych</option>
+        <option value="wroclaw">📍 Wrocław</option>
       </select>
     </div>
-    <span id="licznik-danych" style="display: none;"></span>
+    <span id="licznik-danych" style="font-size: 12px; color: var(--secondary-text);"></span>
   </div>
 
   <div id="widok-start" class="wb-screen">

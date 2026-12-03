@@ -11,26 +11,54 @@ app.use(express.static('public'));
 let aktualneMiastoCache = null;
 let nazwaAktualnegoMiasta = null;
 
-// Bardzo szybki parser CSV oparty na liniach (nie zużywa RAM-u jak sync parsery)
-function parseCsvSimple(content) {
-  const lines = content.split(/\r?\n/);
-  if (lines.length === 0) return [];
-
-  // Wykrywanie separatora (przecinek lub średnik)
-  const headerLine = lines[0];
-  const separator = headerLine.includes(';') ? ';' : ',';
+// Solidny parser CSV odporny na cudzysłowy i znaki nowej linii wewnątrz nazw przystanków
+function parseCsvRobust(content) {
+  const rows = [];
+  let row = [];
+  let inQuotes = false;
+  let field = '';
   
-  const headers = headerLine.split(separator).map(h => h.trim().replace(/^["']|["']$/g, ''));
+  for (let i = 0; i < content.length; i++) {
+    const c = content[i];
+    const next = content[i + 1];
+    
+    if (c === '"') {
+      if (inQuotes && next === '"') {
+        field += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if ((c === ',' || c === ';') && !inQuotes) {
+      row.push(field.trim());
+      field = '';
+    } else if ((c === '\r' || c === '\n') && !inQuotes) {
+      if (c === '\r' && next === '\n') { i++; }
+      row.push(field.trim());
+      if (row.length > 1 || row[0] !== '') {
+        rows.push(row);
+      }
+      row = [];
+      field = '';
+    } else {
+      field += c;
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+
+  if (rows.length === 0) return [];
+
+  const headers = rows[0].map(h => h.replace(/^["']|["']$/g, '').trim());
   const result = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    
-    const values = line.split(separator).map(v => v.trim().replace(/^["']|["']$/g, ''));
+  for (let i = 1; i < rows.length; i++) {
+    const values = rows[i];
     const obj = {};
     for (let j = 0; j < headers.length; j++) {
-      obj[headers[j]] = values[j] || '';
+      obj[headers[j]] = (values[j] !== undefined ? values[j] : '').replace(/^["']|["']$/g, '').trim();
     }
     result.push(obj);
   }
@@ -57,12 +85,12 @@ function zaladujGTFSDlaMiasta(city) {
   }
 
   if (!fs.existsSync(zipPath)) {
-    console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city}`);
+    console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano: ${fileName})`);
     return null;
   }
 
   try {
-    console.log(`[GTFS] Szybkie ładowanie ${city} z ${zipPath}...`);
+    console.log(`[GTFS] Ładowanie danych dla: ${city} z pliku ${fileName}...`);
     const zip = new AdmZip(zipPath);
     const zipEntries = zip.getEntries();
 
@@ -70,7 +98,7 @@ function zaladujGTFSDlaMiasta(city) {
       const entry = zipEntries.find(e => e.entryName.toLowerCase().endsWith(csvName.toLowerCase()));
       if (!entry) return [];
       const content = entry.getData().toString('utf8').replace(/^\uFEFF/, '');
-      return parseCsvSimple(content);
+      return parseCsvRobust(content);
     };
 
     const stopsRaw = readCsvFromZip('stops.txt');
@@ -82,10 +110,10 @@ function zaladujGTFSDlaMiasta(city) {
 
     const przystanki = stopsRaw.map(s => ({
       id: String(s.stop_id),
-      nazwa: s.stop_name || 'Przystanek bez nazwy',
+      nazwa: s.stop_name || 'Przystanek',
       lat: parseFloat(s.stop_lat),
       lng: parseFloat(s.stop_lon)
-    })).filter(s => !isNaN(s.lat) && !isNaN(s.lng));
+    })).filter(s => s.id && !isNaN(s.lat) && !isNaN(s.lng));
 
     const linie = routesRaw.map(r => ({
       id: String(r.route_id),
@@ -95,11 +123,13 @@ function zaladujGTFSDlaMiasta(city) {
     const routeMap = new Map(linie.map(l => [l.id, l.numer]));
     const tripMap = new Map();
     tripsRaw.forEach(t => {
-      tripMap.set(String(t.trip_id), {
-        routeId: String(t.route_id),
-        serviceId: String(t.service_id),
-        kierunek: t.trip_headsign || ''
-      });
+      if (t.trip_id) {
+        tripMap.set(String(t.trip_id), {
+          routeId: String(t.route_id),
+          serviceId: String(t.service_id),
+          kierunek: t.trip_headsign || ''
+        });
+      }
     });
 
     const serviceTypes = { roboczy: new Set(), sobota: new Set(), niedziela: new Set() };
@@ -151,7 +181,6 @@ function zaladujGTFSDlaMiasta(city) {
       przystankiPoLinii.get(trip.routeId).add(stopId);
     });
 
-    // Zwolnienie pamięci ze starego miasta i zapis nowego
     aktualneMiastoCache = {
       przystanki,
       linie,
@@ -161,10 +190,10 @@ function zaladujGTFSDlaMiasta(city) {
     };
     nazwaAktualnegoMiasta = city;
 
-    console.log(`[GTFS] Gotowe dla ${city}: ${przystanki.length} przystanków.`);
+    console.log(`[GTFS] Załadowano pomyślnie ${city}: ${przystanki.length} przystanków, ${linie.length} linii.`);
     return aktualneMiastoCache;
   } catch (err) {
-    console.error(`[GTFS] Błąd parsowania ${city}:`, err);
+    console.error(`[GTFS] Błąd krytyczny przy ładowaniu ${city}:`, err);
     return null;
   }
 }
@@ -261,12 +290,12 @@ app.get('/api/pojazdy', async (req, res) => {
 
     res.json(pojazdy);
   } catch (err) {
-    console.warn('[GTFS-RT] Błąd pojazdów:', err.message);
+    console.warn('[GTFS-RT] Błąd pozycji pojazdów:', err.message);
     res.json([]);
   }
 });
 
 app.listen(PORT, () => {
-  console.log(`Serwer WhereBus działa na porcie ${PORT}`);
+  console.log(`Serwer WhereBus działa poprawnie na porcie ${PORT}`);
 });
-    
+      

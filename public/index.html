@@ -76,6 +76,26 @@
       color: #ffffff;
     }
 
+    .wb-gps-banner {
+      background: linear-gradient(135deg, #0077b6 0%, #023e8a 100%);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 119, 182, 0.25);
+      animation: pulse-banner 2s infinite;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    @keyframes pulse-banner {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.01); }
+      100% { transform: scale(1); }
+    }
+
     .wb-search-input {
       width: 100%; 
       background: rgba(255,255,255,0.15); 
@@ -231,15 +251,16 @@
   </div>
 
   <div id="widok-start" class="wb-screen">
+    <!-- Baner GPS -->
     <div id="gps-banner" class="wb-gps-banner" style="display: none;" onclick="uruchomGPSZBaneru()">
-  <div style="font-size: 24px;">📍</div>
-  <div style="flex: 1;">
-    <div style="font-weight: bold; font-size: 14px;">Włącz lokalizację GPS</div>
-    <div style="font-size: 11px; opacity: 0.85;">Kliknij, aby dopasować przystanki w pobliżu.</div>
-  </div>
-  <div style="font-size: 18px; font-weight: bold;">›</div>
+      <div style="font-size: 24px;">📍</div>
+      <div style="flex: 1;">
+        <div style="font-weight: bold; font-size: 14px;">Włącz lokalizację GPS</div>
+        <div style="font-size: 11px; opacity: 0.85;">Kliknij, aby dopasować przystanki w pobliżu.</div>
+      </div>
+      <div style="font-size: 18px; font-weight: bold;">›</div>
     </div>
-    
+
     <div class="wb-search-banner">
       <div style="font-weight: bold;">Wyszukaj przystanek</div>
       <input type="text" id="glowne-szukanie" class="wb-search-input" placeholder="Wpisz nazwę...">
@@ -401,8 +422,38 @@
     przelaczZakladke('poblizu');
   }
 
+  function sprawdzIwyswietlBanerGPS() {
+    const banner = document.getElementById('gps-banner');
+    if (!banner) return;
+
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(result => {
+        if (result.state === 'granted') {
+          banner.style.display = 'none';
+        } else {
+          banner.style.display = 'flex';
+        }
+        result.onchange = () => {
+          if (result.state === 'granted') banner.style.display = 'none';
+        };
+      }).catch(() => {
+        banner.style.display = 'flex';
+      });
+    } else {
+      banner.style.display = 'flex';
+    }
+  }
+
+  function uruchomGPSZBaneru() {
+    uruchomGPS();
+    const banner = document.getElementById('gps-banner');
+    if (banner) banner.style.display = 'none';
+  }
+
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
+    const banner = document.getElementById('gps-banner');
+    
     if (!navigator.geolocation) {
       if (statusEl) statusEl.innerText = 'Brak GPS w przeglądarce';
       return;
@@ -413,6 +464,7 @@
       pos => {
         mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         if (statusEl) statusEl.innerText = 'GPS aktywny ✓';
+        if (banner) banner.style.display = 'none';
         
         if (mapa) {
           mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
@@ -534,50 +586,4 @@
     if (szufladaLista) {
       szufladaLista.innerHTML = lista.map(p => `
         <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
-          <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:var(--secondary-text);">ID: ${p.id} ${p.odlegloscKm !== undefined ? '• ' + p.odlegloscKm.toFixed(2) + ' km' : ''}</div></div>
-        </div>
-      `).join('');
-    }
-  }
-
-  function renderujLinie() {
-    const kontener = document.getElementById('linie-kontener');
-    if (!kontener) return;
-    if (!wszystkieLinie.length) {
-      kontener.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px;">Brak linii.</div>';
-      return;
-    }
-
-    const unikalneLinieMap = new Map();
-    wszystkieLinie.forEach(l => {
-      const numer = String(l.numer).trim();
-      if (!unikalneLinieMap.has(numer)) {
-        unikalneLinieMap.set(numer, l);
-      }
-    });
-
-    const posortowane = Array.from(unikalneLinieMap.values()).sort((a, b) => {
-      const numA = parseInt(a.numer, 10);
-      const numB = parseInt(b.numer, 10);
-      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-      return String(a.numer).localeCompare(String(b.numer), 'pl');
-    });
-
-    kontener.innerHTML = posortowane.map(l => `
-      <div class="wb-line-box" onclick="pokazRozkladLinii('${l.id}', '${l.numer}')">${l.numer}</div>
-    `).join('');
-  }
-
-  function pokazRozkladLinii(routeId, numerLinii) {
-    aktualnyPrzystanekId = null;
-    document.getElementById('btn-ulubiony-modal').style.display = 'none';
-    document.getElementById('modal-dni-filtr').style.display = 'none';
-    document.getElementById('modal-nazwa').innerText = 'Linia ' + numerLinii;
-    document.getElementById('modal-id').innerText = 'Przystanki na trasie';
-    document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie...</div>';
-    document.getElementById('modal-rozklad').style.display = 'flex';
-
-    fetch(`/api/linia/` + encodeURIComponent(routeId) + `?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
-      .then(res => res.json())
-      .then(data => {
-        if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.leng
+          <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:var(--secon

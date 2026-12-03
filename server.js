@@ -15,20 +15,23 @@ const gtfsCache = {};
 function zaladujGTFSDlaMiasta(city) {
   if (gtfsCache[city]) return gtfsCache[city];
 
-  let zipPath = '';
-  if (city === 'krakow') {
-    // Szukanie dedykowanego pliku dla Krakowa w folderze Data/krakow/ lub głównym katalogu
-    zipPath = path.join(__dirname, 'Data', 'krakow', 'GTFS_KRK.zip');
-    if (!fs.existsSync(zipPath)) zipPath = path.join(__dirname, 'GTFS_KRK.zip');
-  } else {
-    zipPath = path.join(__dirname, 'Data', city, 'gtfs.zip');
-    if (!fs.existsSync(zipPath)) {
-      zipPath = path.join(__dirname, `${city}.zip`);
-    }
+  const nazwyPlikow = {
+    walbrzych: 'gtfs.zip',
+    wroclaw: 'wroclaw-gtfs.zip',
+    krakow: 'GTFS_KRK.zip'
+  };
+
+  const fileName = nazwyPlikow[city];
+  if (!fileName) return null;
+
+  // Szukanie pliku najpierw w katalogu głównym, a awaryjnie w Data/<miasto>/
+  let zipPath = path.join(__dirname, fileName);
+  if (!fs.existsSync(zipPath)) {
+    zipPath = path.join(__dirname, 'Data', city, fileName);
   }
 
   if (!fs.existsSync(zipPath)) {
-    console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano w ${zipPath})`);
+    console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano: ${fileName})`);
     return null;
   }
 
@@ -37,8 +40,8 @@ function zaladujGTFSDlaMiasta(city) {
     const zip = new AdmZip(zipPath);
     const zipEntries = zip.getEntries();
 
-    const readCsv = (fileName) => {
-      const entry = zipEntries.find(e => e.entryName.endsWith(fileName));
+    const readCsv = (csvName) => {
+      const entry = zipEntries.find(e => e.entryName.endsWith(csvName));
       if (!entry) return [];
       const content = entry.getData().toString('utf8').replace(/^\uFEFF/, ''); // Usuwa BOM
       return parse(content, { columns: true, skip_empty_lines: true, trim: true });
@@ -84,7 +87,7 @@ function zaladujGTFSDlaMiasta(city) {
       if (c.sunday === '1') serviceTypes.niedziela.add(sid);
     });
 
-    // Obsługa kalendarza opartego o calendar_dates.txt
+    // Obsługa kalendarza opartego o calendar_dates.txt (częste m.in. w Wałbrzychu i Krakowie)
     if (calendarRaw.length === 0 && calendarDatesRaw.length > 0) {
       calendarDatesRaw.forEach(cd => {
         if (cd.exception_type === '1' && cd.date && cd.date.length === 8) {
@@ -196,20 +199,22 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   res.json(unikalne);
 });
 
-// Endpoint: Pozycje pojazdów na żywo (GTFS-RT dla Krakowa z pliku VehiclePositionskrk.pb)
+// Endpoint: Pozycje pojazdów na żywo (GTFS-RT dla Krakowa z VehiclePositionskrk.pb)
 app.get('/api/pojazdy', async (req, res) => {
   const city = req.query.city || 'krakow';
   if (city !== 'krakow') return res.json([]);
 
   try {
-    let pbPath = path.join(__dirname, 'Data', 'krakow', 'VehiclePositionskrk.pb');
-    if (!fs.existsSync(pbPath)) pbPath = path.join(__dirname, 'VehiclePositionskrk.pb');
+    let pbPath = path.join(__dirname, 'VehiclePositionskrk.pb');
+    if (!fs.existsSync(pbPath)) {
+      pbPath = path.join(__dirname, 'Data', 'krakow', 'VehiclePositionskrk.pb');
+    }
 
     let buffer = null;
     if (fs.existsSync(pbPath)) {
       buffer = fs.readFileSync(pbPath);
     } else {
-      // Awaryjne pobieranie z oficjalnego feedu, jeśli plik lokalny nie istnieje
+      // Awaryjne pobieranie na żywo z oficjalnego feedu ZTP Kraków
       const response = await fetch('https://gtfs.ztp.krakow.pl/VehiclePositions.pb');
       if (response.ok) {
         const arrayBuf = await response.arrayBuffer();
@@ -244,4 +249,4 @@ app.get('/api/pojazdy', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Serwer WhereBus działa na porcie ${PORT}`);
 });
-    
+  

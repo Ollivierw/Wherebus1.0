@@ -577,9 +577,14 @@
       }
     });
           }
-        if (typeof navigator.serviceWorker !== 'undefined') {
-    navigator.serviceWorker.register('sw.js')
+        if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/pwabuilder-sw.js')
+      .then(reg => console.log('Service Worker pwabuilder-sw.js zarejestrowany! Zakres:', reg.scope))
+      .catch(err => console.log('Błąd rejestracji Service Workera:', err));
+  });
         }
+        
 </script>
         </body>
             </html>

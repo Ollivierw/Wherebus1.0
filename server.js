@@ -2,18 +2,45 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const AdmZip = require('adm-zip');
-const { parse } = require('csv-parse/sync');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.static('public'));
 
-// Pamięć podręczna danych GTFS dla poszczególnych miast
-const gtfsCache = {};
+let aktualneMiastoCache = null;
+let nazwaAktualnegoMiasta = null;
+
+// Bardzo szybki parser CSV oparty na liniach (nie zużywa RAM-u jak sync parsery)
+function parseCsvSimple(content) {
+  const lines = content.split(/\r?\n/);
+  if (lines.length === 0) return [];
+
+  // Wykrywanie separatora (przecinek lub średnik)
+  const headerLine = lines[0];
+  const separator = headerLine.includes(';') ? ';' : ',';
+  
+  const headers = headerLine.split(separator).map(h => h.trim().replace(/^["']|["']$/g, ''));
+  const result = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    
+    const values = line.split(separator).map(v => v.trim().replace(/^["']|["']$/g, ''));
+    const obj = {};
+    for (let j = 0; j < headers.length; j++) {
+      obj[headers[j]] = values[j] || '';
+    }
+    result.push(obj);
+  }
+  return result;
+}
 
 function zaladujGTFSDlaMiasta(city) {
-  if (gtfsCache[city]) return gtfsCache[city];
+  if (nazwaAktualnegoMiasta === city && aktualneMiastoCache) {
+    return aktualneMiastoCache;
+  }
 
   const nazwyPlikow = {
     walbrzych: 'gtfs.zip',
@@ -24,42 +51,41 @@ function zaladujGTFSDlaMiasta(city) {
   const fileName = nazwyPlikow[city];
   if (!fileName) return null;
 
-  // Szukanie pliku najpierw w katalogu głównym, a awaryjnie w Data/<miasto>/
   let zipPath = path.join(__dirname, fileName);
   if (!fs.existsSync(zipPath)) {
     zipPath = path.join(__dirname, 'Data', city, fileName);
   }
 
   if (!fs.existsSync(zipPath)) {
-    console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano: ${fileName})`);
+    console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city}`);
     return null;
   }
 
   try {
-    console.log(`[GTFS] Ładowanie danych dla miasta: ${city} z ${zipPath}...`);
+    console.log(`[GTFS] Szybkie ładowanie ${city} z ${zipPath}...`);
     const zip = new AdmZip(zipPath);
     const zipEntries = zip.getEntries();
 
-    const readCsv = (csvName) => {
-      const entry = zipEntries.find(e => e.entryName.endsWith(csvName));
+    const readCsvFromZip = (csvName) => {
+      const entry = zipEntries.find(e => e.entryName.toLowerCase().endsWith(csvName.toLowerCase()));
       if (!entry) return [];
-      const content = entry.getData().toString('utf8').replace(/^\uFEFF/, ''); // Usuwa BOM
-      return parse(content, { columns: true, skip_empty_lines: true, trim: true });
+      const content = entry.getData().toString('utf8').replace(/^\uFEFF/, '');
+      return parseCsvSimple(content);
     };
 
-    const stopsRaw = readCsv('stops.txt');
-    const routesRaw = readCsv('routes.txt');
-    const tripsRaw = readCsv('trips.txt');
-    const stopTimesRaw = readCsv('stop_times.txt');
-    const calendarRaw = readCsv('calendar.txt');
-    const calendarDatesRaw = readCsv('calendar_dates.txt');
+    const stopsRaw = readCsvFromZip('stops.txt');
+    const routesRaw = readCsvFromZip('routes.txt');
+    const tripsRaw = readCsvFromZip('trips.txt');
+    const stopTimesRaw = readCsvFromZip('stop_times.txt');
+    const calendarRaw = readCsvFromZip('calendar.txt');
+    const calendarDatesRaw = readCsvFromZip('calendar_dates.txt');
 
     const przystanki = stopsRaw.map(s => ({
       id: String(s.stop_id),
-      nazwa: s.stop_name,
+      nazwa: s.stop_name || 'Przystanek bez nazwy',
       lat: parseFloat(s.stop_lat),
       lng: parseFloat(s.stop_lon)
-    }));
+    })).filter(s => !isNaN(s.lat) && !isNaN(s.lng));
 
     const linie = routesRaw.map(r => ({
       id: String(r.route_id),
@@ -76,7 +102,6 @@ function zaladujGTFSDlaMiasta(city) {
       });
     });
 
-    // Mapowanie typów dni (roboczy, sobota, niedziela) na service_id
     const serviceTypes = { roboczy: new Set(), sobota: new Set(), niedziela: new Set() };
     calendarRaw.forEach(c => {
       const sid = String(c.service_id);
@@ -87,10 +112,9 @@ function zaladujGTFSDlaMiasta(city) {
       if (c.sunday === '1') serviceTypes.niedziela.add(sid);
     });
 
-    // Obsługa kalendarza opartego o calendar_dates.txt (częste m.in. w Wałbrzychu i Krakowie)
     if (calendarRaw.length === 0 && calendarDatesRaw.length > 0) {
       calendarDatesRaw.forEach(cd => {
-        if (cd.exception_type === '1' && cd.date && cd.date.length === 8) {
+        if (cd.date && cd.date.length === 8) {
           const y = parseInt(cd.date.substring(0, 4), 10);
           const m = parseInt(cd.date.substring(4, 6), 10) - 1;
           const d = parseInt(cd.date.substring(6, 8), 10);
@@ -127,23 +151,24 @@ function zaladujGTFSDlaMiasta(city) {
       przystankiPoLinii.get(trip.routeId).add(stopId);
     });
 
-    gtfsCache[city] = {
+    // Zwolnienie pamięci ze starego miasta i zapis nowego
+    aktualneMiastoCache = {
       przystanki,
       linie,
       odjazdyPoPrzystanku,
       przystankiPoLinii,
       serviceTypes
     };
+    nazwaAktualnegoMiasta = city;
 
-    console.log(`[GTFS] Załadowano ${city}: ${przystanki.length} przystanków, ${linie.length} linii.`);
-    return gtfsCache[city];
+    console.log(`[GTFS] Gotowe dla ${city}: ${przystanki.length} przystanków.`);
+    return aktualneMiastoCache;
   } catch (err) {
-    console.error(`[GTFS] Błąd ładowania ${city}:`, err);
+    console.error(`[GTFS] Błąd parsowania ${city}:`, err);
     return null;
   }
 }
 
-// Endpoint: Przystanki
 app.get('/api/przystanki', (req, res) => {
   const city = req.query.city || 'walbrzych';
   const dane = zaladujGTFSDlaMiasta(city);
@@ -151,7 +176,6 @@ app.get('/api/przystanki', (req, res) => {
   res.json(dane.przystanki);
 });
 
-// Endpoint: Linie
 app.get('/api/linie', (req, res) => {
   const city = req.query.city || 'walbrzych';
   const dane = zaladujGTFSDlaMiasta(city);
@@ -159,7 +183,6 @@ app.get('/api/linie', (req, res) => {
   res.json(dane.linie);
 });
 
-// Endpoint: Przystanki dla konkretnej linii
 app.get('/api/linia/:routeId', (req, res) => {
   const city = req.query.city || 'walbrzych';
   const dane = zaladujGTFSDlaMiasta(city);
@@ -169,7 +192,6 @@ app.get('/api/linia/:routeId', (req, res) => {
   res.json({ przystankiDlaLinii: set ? Array.from(set) : [] });
 });
 
-// Endpoint: Odjazdy dla przystanku
 app.get('/api/odjazdy/:stopId', (req, res) => {
   const city = req.query.city || 'walbrzych';
   const dateType = req.query.date || 'roboczy';
@@ -199,7 +221,6 @@ app.get('/api/odjazdy/:stopId', (req, res) => {
   res.json(unikalne);
 });
 
-// Endpoint: Pozycje pojazdów na żywo (GTFS-RT dla Krakowa z VehiclePositionskrk.pb)
 app.get('/api/pojazdy', async (req, res) => {
   const city = req.query.city || 'krakow';
   if (city !== 'krakow') return res.json([]);
@@ -214,7 +235,6 @@ app.get('/api/pojazdy', async (req, res) => {
     if (fs.existsSync(pbPath)) {
       buffer = fs.readFileSync(pbPath);
     } else {
-      // Awaryjne pobieranie na żywo z oficjalnego feedu ZTP Kraków
       const response = await fetch('https://gtfs.ztp.krakow.pl/VehiclePositions.pb');
       if (response.ok) {
         const arrayBuf = await response.arrayBuffer();
@@ -241,7 +261,7 @@ app.get('/api/pojazdy', async (req, res) => {
 
     res.json(pojazdy);
   } catch (err) {
-    console.warn('[GTFS-RT] Błąd pobierania pojazdów:', err.message);
+    console.warn('[GTFS-RT] Błąd pojazdów:', err.message);
     res.json([]);
   }
 });
@@ -249,4 +269,4 @@ app.get('/api/pojazdy', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Serwer WhereBus działa na porcie ${PORT}`);
 });
-  
+    

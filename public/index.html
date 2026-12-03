@@ -174,7 +174,6 @@
     }
 
     .wb-lines-grid { 
-      display: grid; 
       grid-template-columns: repeat(4, 1fr); 
       gap: 8px; 
     }
@@ -237,7 +236,7 @@
     </div>
 
     <div class="wb-grid-2x2">
-      <button class="wb-tile" onclick="uruchomGPS(); przelaczZakladke('poblizu');">
+      <button class="wb-tile" onclick="kliknietoPoblizu()">
         <div style="font-size: 18px;">📍</div>
         <div style="font-weight: bold; margin-top: 4px;">W pobliżu</div>
         <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Kliknij, aby włączyć GPS</div>
@@ -385,13 +384,18 @@
     pobierzWszystkieDane();
   }
 
+  function kliknietoPoblizu() {
+    przelaczZakladke('poblizu');
+    uruchomGPS();
+  }
+
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
     if (!navigator.geolocation) {
       if (statusEl) statusEl.innerText = 'Brak GPS w przeglądarce';
       return;
     }
-    if (statusEl) statusEl.innerText = 'Żądanie dostępu do GPS...';
+    if (statusEl) statusEl.innerText = 'Pobieranie pozycji...';
 
     navigator.geolocation.getCurrentPosition(
       pos => {
@@ -413,12 +417,7 @@
       },
       err => {
         console.warn('Błąd GPS:', err);
-        let komunikat = 'GPS niedostępny';
-        if (err.code === 1) komunikat = 'Brak zgody na GPS';
-        else if (err.code === 2) komunikat = 'Brak sygnału GPS';
-        else if (err.code === 3) komunikat = 'Przekroczono czas GPS';
-
-        if (statusEl) statusEl.innerText = komunikat;
+        if (statusEl) statusEl.innerText = 'Użyto centrum miasta';
         
         if (aktywneMiasto === 'walbrzych') {
           mojaPozycja = { lat: 50.7714, lng: 16.2843 };
@@ -430,7 +429,7 @@
           renderujListePrzystankow('poblizu');
         }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
   }
 
@@ -564,4 +563,7 @@
       .then(res => res.json())
       .then(data => {
         if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
-          document.getElementById('modal-odjazdy'
+          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak przystanków.</div>';
+          return;
+        }
+        document.getElementById('modal-odjazdy').innerHTML = da

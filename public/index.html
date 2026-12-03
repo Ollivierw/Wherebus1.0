@@ -570,3 +570,12 @@
           return;
         }
         document.getElementById('modal-odjazdy').innerHTML = da
+          if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(registrations => {
+      for (let reg of registrations) {
+        reg.unregister();
+      }
+    });
+          }
+        </body>
+            </html>

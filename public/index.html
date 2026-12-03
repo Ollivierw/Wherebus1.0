@@ -384,10 +384,13 @@
     pobierzWszystkieDane();
   }
 
-  function kliknietoPoblizu() {
-    przelaczZakladke('poblizu');
+    function kliknietoPoblizu() {
+    // 1. NAJPIERW żądanie GPS w bezpośrednim geście kliknięcia
     uruchomGPS();
+    // 2. DOPIERO POTEM zmiana zakładki
+    przelaczZakladke('poblizu');
   }
+
 
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');

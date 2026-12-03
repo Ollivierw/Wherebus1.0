@@ -527,18 +527,46 @@
           kontener.innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak nadchodzących odjazdów na ten dzień.</div>';
           return;
         }
-        kontener.innerHTML = data.map(o => `
-          <div style="background:var(--header-bg); border:1px solid var(--border-color); border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-weight:bold; font-size:14px; color:#38bdf8;">Linia ${o.linia}</div>
-              <div style="font-size:11px; color:var(--secondary-text);">${o.kierunek}</div>
+
+        const grupyGodzin = {};
+        data.forEach(o => {
+          let godzinaStr = "Inne";
+          if (o.godzina && o.godzina.length >= 2) {
+            godzinaStr = o.godzina.substring(0, 2);
+          }
+          if (!grupyGodzin[godzinaStr]) {
+            grupyGodzin[godzinaStr] = [];
+          }
+          grupyGodzin[godzinaStr].push(o);
+        });
+
+        const posortowaneGodziny = Object.keys(grupyGodzin).sort();
+
+        kontener.innerHTML = posortowaneGodziny.map(godzina => {
+          const odjazdyWGodzinie = grupyGodzin[godzina];
+          odjazdyWGodzinie.sort((a, b) => a.godzina.localeCompare(b.godzina));
+
+          const wpisyHtml = odjazdyWGodzinie.map(o => `
+            <div style="background:var(--header-bg); border:1px solid var(--border-color); border-radius:8px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <span style="font-weight:bold; color:#38bdf8; margin-right:8px; font-size:14px;">Linia ${o.linia}</span>
+                <span style="font-size:11px; color:var(--secondary-text);">${o.kierunek}</span>
+              </div>
+              <div style="font-weight:bold; font-size:14px;">${o.godzina}</div>
             </div>
-            <div style="text-align:right;">
-              <div style="font-weight:bold; font-size:14px;">${o.minutDoOdjazdu} min</div>
-              <div style="font-size:11px; color:var(--secondary-text);">${o.godzina}</div>
+          `).join('');
+
+          return `
+            <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:10px; margin-bottom:6px;">
+              <div style="font-weight:bold; font-size:13px; color:#38bdf8; border-bottom:1px solid var(--border-color); padding-bottom:4px; margin-bottom:8px;">
+                🕐 Godzina ${godzina}:00
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                ${wpisyHtml}
+              </div>
             </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
       })
       .catch(() => {
         kontener.innerHTML = '<div style="color:#ef4444; font-size:12px;">Błąd pobierania odjazdów.</div>';

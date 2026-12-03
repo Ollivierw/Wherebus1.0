@@ -371,7 +371,6 @@
     wszystkiePrzystanki = [];
     wszystkieLinie = [];
     
-    // Ustawienie domyślnych współrzędnych środka w zależności od wybranego miasta
     if (miasto === 'walbrzych') {
       mojaPozycja = { lat: 50.7714, lng: 16.2843 };
     } else if (miasto === 'wroclaw') {
@@ -392,7 +391,7 @@
       if (statusEl) statusEl.innerText = 'Brak GPS w przeglądarce';
       return;
     }
-    if (statusEl) statusEl.innerText = 'Pobieranie GPS...';
+    if (statusEl) statusEl.innerText = 'Żądanie dostępu do GPS...';
 
     navigator.geolocation.getCurrentPosition(
       pos => {
@@ -413,10 +412,14 @@
         }
       },
       err => {
-        console.warn('Błąd GPS:', err.message);
-        if (statusEl) statusEl.innerText = 'GPS niedostępny (użyto centrum)';
+        console.warn('Błąd GPS:', err);
+        let komunikat = 'GPS niedostępny';
+        if (err.code === 1) komunikat = 'Brak zgody na GPS';
+        else if (err.code === 2) komunikat = 'Brak sygnału GPS';
+        else if (err.code === 3) komunikat = 'Przekroczono czas GPS';
+
+        if (statusEl) statusEl.innerText = komunikat;
         
-        // Awaryjne przypisanie współrzędnych miasta w razie odrzucenia/braku sygnału
         if (aktywneMiasto === 'walbrzych') {
           mojaPozycja = { lat: 50.7714, lng: 16.2843 };
         } else {
@@ -561,4 +564,4 @@
       .then(res => res.json())
       .then(data => {
         if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
-          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondar
+          document.getElementById('modal-odjazdy'

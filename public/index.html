@@ -105,6 +105,7 @@
     .days-filter { display: flex; gap: 6px; margin-bottom: 4px; }
     .day-btn { flex: 1; background: var(--header-bg); border: 1px solid var(--border-color); color: var(--secondary-text); padding: 8px 4px; border-radius: 8px; font-size: 11px; cursor: pointer; text-align: center; }
     .day-btn.active { background: #0077b6; color: white; border-color: #0077b6; font-weight: bold; }
+    .bus-marker { background: #ef4444; color: white; border: 2px solid white; border-radius: 50%; text-align: center; font-weight: bold; font-size: 10px; line-height: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
   </style>
 </head>
 <body>
@@ -115,6 +116,7 @@
       <select id="wybor-miasta" class="wb-city-selector" onchange="zmienMiasto(this.value)">
         <option value="walbrzych" selected>📍 Wałbrzych</option>
         <option value="wroclaw">📍 Wrocław</option>
+        <option value="krakow">📍 Kraków</option>
       </select>
     </div>
     <span id="licznik-danych" style="font-size: 12px; color: var(--secondary-text);"></span>
@@ -212,6 +214,8 @@
   let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
   let mapa = null;
   let userMarker = null;
+  let pojazdyLayer = null;
+  let interwalPojazdow = null;
   let aktualnyPrzystanekId = null;
   let wybranyTypDnia = wykryjDzisiejszyTypDnia();
   let aktualnyTrybPrzystankow = 'przystanki';
@@ -275,12 +279,20 @@
       mojaPozycja = { lat: 50.7714, lng: 16.2843 };
     } else if (miasto === 'wroclaw') {
       mojaPozycja = { lat: 51.1079, lng: 17.0385 };
+    } else if (miasto === 'krakow') {
+      mojaPozycja = { lat: 50.0647, lng: 19.9450 };
+    }
+
+    if (interwalPojazdow) {
+      clearInterval(interwalPojazdow);
+      interwalPojazdow = null;
     }
 
     if (mapa) {
       mapa.remove();
       mapa = null;
       userMarker = null;
+      pojazdyLayer = null;
     }
     pobierzWszystkieDane();
   }
@@ -353,8 +365,10 @@
         
         if (aktywneMiasto === 'walbrzych') {
           mojaPozycja = { lat: 50.7714, lng: 16.2843 };
-        } else {
+        } else if (aktywneMiasto === 'wroclaw') {
           mojaPozycja = { lat: 51.1079, lng: 17.0385 };
+        } else {
+          mojaPozycja = { lat: 50.0647, lng: 19.9450 };
         }
 
         if (aktualnyTrybPrzystankow === 'poblizu') {
@@ -363,6 +377,34 @@
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
+  }
+
+  function odswiezPojazdyNaMapie() {
+    if (!mapa || aktywneMiasto !== 'krakow') return;
+
+    fetch(`/api/pojazdy?city=krakow&t=` + Date.now(), { cache: 'no-store' })
+      .then(res => res.json())
+      .then(pojazdy => {
+        if (!pojazdyLayer) {
+          pojazdyLayer = L.layerGroup().addTo(mapa);
+        }
+        pojazdyLayer.clearLayers();
+
+        pojazdy.forEach(v => {
+          if (!isNaN(v.lat) && !isNaN(v.lng)) {
+            const icon = L.divIcon({
+              className: 'bus-marker',
+              html: v.linia,
+              iconSize: [24, 24],
+              iconAnchor: [12, 12]
+            });
+            L.marker([v.lat, v.lng], { icon })
+              .bindPopup(`<b>Linia ${v.linia}</b><br>Pojazd ID: ${v.id}`)
+              .addTo(pojazdyLayer);
+          }
+        });
+      })
+      .catch(err => console.warn('Błąd ładowania pojazdów live:', err));
   }
 
   function przelaczZakladke(zakladka) {
@@ -398,11 +440,24 @@
         } else {
           mapa.invalidateSize();
         }
+
+        if (aktywneMiasto === 'krakow') {
+          odswiezPojazdyNaMapie();
+          if (!interwalPojazdow) {
+            interwalPojazdow = setInterval(odswiezPojazdyNaMapie, 15000);
+          }
+        }
       }, 250);
-    } else if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {
-      renderujListePrzystankow(zakladka);
-    } else if (zakladka === 'linie') {
-      renderujLinie();
+    } else {
+      if (interwalPojazdow) {
+        clearInterval(interwalPojazdow);
+        interwalPojazdow = null;
+      }
+      if (zakladka === 'przystanki' || zakladka === 'poblizu' || zakladka === 'ulubione') {
+        renderujListePrzystankow(zakladka);
+      } else if (zakladka === 'linie') {
+        renderujLinie();
+      }
     }
   }
 

@@ -15,7 +15,7 @@ app.get('/', (req, res) => {
 let aktualneMiastoCache = null;
 let nazwaAktualnegoMiasta = null;
 
-// Solidny parser CSV odporny na cudzysłowy i znaki nowej linii wewnątrz nazw przystanków
+// Solidny parser CSV odporny na cudzysłowy, znaki nowej linii i wielkość liter w nagłówkach
 function parseCsvRobust(content) {
   const rows = [];
   let row = [];
@@ -55,7 +55,8 @@ function parseCsvRobust(content) {
 
   if (rows.length === 0) return [];
 
-  const headers = rows[0].map(h => h.replace(/^["']|["']$/g, '').trim());
+  // Konwersja nagłówków na małe litery uodparnia kod na różnice między miastami (np. STOP_ID vs stop_id)
+  const headers = rows[0].map(h => h.replace(/^["']|["']$/g, '').trim().toLowerCase());
   const result = [];
 
   for (let i = 1; i < rows.length; i++) {
@@ -113,32 +114,33 @@ function zaladujGTFSDlaMiasta(city) {
     const calendarDatesRaw = readCsvFromZip('calendar_dates.txt');
 
     const przystanki = stopsRaw.map(s => ({
-      id: String(s.stop_id),
-      nazwa: s.stop_name || 'Przystanek',
-      lat: parseFloat(s.stop_lat),
-      lng: parseFloat(s.stop_lon)
+      id: String(s.stop_id || s.id || ''),
+      nazwa: s.stop_name || s.name || 'Przystanek',
+      lat: parseFloat(s.stop_lat || s.lat || 0),
+      lng: parseFloat(s.stop_lon || s.lon || s.lng || 0)
     })).filter(s => s.id && !isNaN(s.lat) && !isNaN(s.lng));
 
     const linie = routesRaw.map(r => ({
-      id: String(r.route_id),
-      numer: r.route_short_name || r.route_long_name || r.route_id
+      id: String(r.route_id || r.id || ''),
+      numer: r.route_short_name || r.route_long_name || r.route_id || '?'
     }));
 
     const routeMap = new Map(linie.map(l => [l.id, l.numer]));
     const tripMap = new Map();
     tripsRaw.forEach(t => {
-      if (t.trip_id) {
-        tripMap.set(String(t.trip_id), {
-          routeId: String(t.route_id),
-          serviceId: String(t.service_id),
-          kierunek: t.trip_headsign || ''
+      const tid = t.trip_id || t.id;
+      if (tid) {
+        tripMap.set(String(tid), {
+          routeId: String(t.route_id || ''),
+          serviceId: String(t.service_id || ''),
+          kierunek: t.trip_headsign || t.headsign || ''
         });
       }
     });
 
     const serviceTypes = { roboczy: new Set(), sobota: new Set(), niedziela: new Set() };
     calendarRaw.forEach(c => {
-      const sid = String(c.service_id);
+      const sid = String(c.service_id || '');
       if (c.monday === '1' || c.tuesday === '1' || c.wednesday === '1' || c.thursday === '1' || c.friday === '1') {
         serviceTypes.roboczy.add(sid);
       }
@@ -148,12 +150,13 @@ function zaladujGTFSDlaMiasta(city) {
 
     if (calendarRaw.length === 0 && calendarDatesRaw.length > 0) {
       calendarDatesRaw.forEach(cd => {
-        if (cd.date && cd.date.length === 8) {
-          const y = parseInt(cd.date.substring(0, 4), 10);
-          const m = parseInt(cd.date.substring(4, 6), 10) - 1;
-          const d = parseInt(cd.date.substring(6, 8), 10);
+        const dateStr = cd.date;
+        if (dateStr && dateStr.length === 8) {
+          const y = parseInt(dateStr.substring(0, 4), 10);
+          const m = parseInt(dateStr.substring(4, 6), 10) - 1;
+          const d = parseInt(dateStr.substring(6, 8), 10);
           const dayOfWeek = new Date(y, m, d).getDay();
-          const sid = String(cd.service_id);
+          const sid = String(cd.service_id || '');
           if (dayOfWeek === 0) serviceTypes.niedziela.add(sid);
           else if (dayOfWeek === 6) serviceTypes.sobota.add(sid);
           else serviceTypes.roboczy.add(sid);
@@ -165,8 +168,8 @@ function zaladujGTFSDlaMiasta(city) {
     const przystankiPoLinii = new Map();
 
     stopTimesRaw.forEach(st => {
-      const stopId = String(st.stop_id);
-      const tripId = String(st.trip_id);
+      const stopId = String(st.stop_id || '');
+      const tripId = String(st.trip_id || '');
       const trip = tripMap.get(tripId);
       if (!trip) return;
 
@@ -302,5 +305,4 @@ app.get('/api/pojazdy', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Serwer WhereBus działa poprawnie na porcie ${PORT}`);
 });
-
         

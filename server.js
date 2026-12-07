@@ -312,7 +312,8 @@ function dekodujPojazdy(buffer) {
     const opis = v[8] ? polaProto(v[8][0]) : {};
     const tekst = (p, n) => p[n] ? p[n][0].toString('utf8') : '';
     return {
-      id: tekst(opis, 2) || tekst(e, 1),
+      id: tekst(e, 1),
+      numer: tekst(opis, 2) || tekst(opis, 1),
       tripId: tekst(trip, 1),
       routeId: tekst(trip, 5),
       lat: poz[1][0].readFloatLE(0),
@@ -355,7 +356,7 @@ app.get('/api/pojazdy', async (req, res) => {
   res.json(wszystkie.map(p => {
     const trip = dane && (dane.tripMap.get(p.tripId) || poNumerze.get(String(p.tripId).split('_')[0]));
     const linia = (trip && trip.linia) || numery.get(p.routeId) || numery.get(String(p.routeId).replace(/\D/g, '')) || '?';
-    return { id: p.id, linia, lat: p.lat, lng: p.lng };
+    return { id: p.id, numer: p.numer, linia, kierunek: trip ? trip.kierunek : '', lat: p.lat, lng: p.lng };
   }));
 });
 
@@ -364,4 +365,4 @@ app.listen(PORT, () => {
 });
 
 
-      
+                          

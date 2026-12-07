@@ -340,10 +340,22 @@ app.get('/api/pojazdy', async (req, res) => {
   }));
 
   const dane = zaladujGTFSDlaMiasta('krakow');
-  const numery = new Map(dane ? dane.linie.map(l => [l.id, l.numer]) : []);
-  res.json(wyniki.flat().map(p => {
-    const trip = dane && dane.tripMap.get(p.tripId);
-    return { id: p.id, linia: trip ? trip.linia : (numery.get(p.routeId) || '?'), lat: p.lat, lng: p.lng };
+  const wszystkie = wyniki.flat();
+
+  // ?debug=1 pokazuje surowe identyfikatory z feedu (do diagnozy dopasowania linii)
+  if (req.query.debug) return res.json({ razem: wszystkie.length, probka: wszystkie.slice(0, 5) });
+
+  // Dopasowanie: pełny trip_id, sam numer kursu (przed "_"), route_id, ewentualnie etykieta
+  const poNumerze = new Map();
+  const numery = new Map();
+  if (dane) {
+    dane.tripMap.forEach((t, id) => poNumerze.set(id.split('_')[0], t));
+    dane.linie.forEach(l => { numery.set(l.id, l.numer); numery.set(l.id.replace(/\D/g, ''), l.numer); });
+  }
+  res.json(wszystkie.map(p => {
+    const trip = dane && (dane.tripMap.get(p.tripId) || poNumerze.get(String(p.tripId).split('_')[0]));
+    const linia = (trip && trip.linia) || numery.get(p.routeId) || numery.get(String(p.routeId).replace(/\D/g, '')) || '?';
+    return { id: p.id, linia, lat: p.lat, lng: p.lng };
   }));
 });
 
@@ -352,4 +364,4 @@ app.listen(PORT, () => {
 });
 
 
-    
+      

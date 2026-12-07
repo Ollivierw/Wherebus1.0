@@ -105,6 +105,7 @@
     .days-filter { display: flex; gap: 6px; margin-bottom: 4px; }
     .day-btn { flex: 1; background: var(--header-bg); border: 1px solid var(--border-color); color: var(--secondary-text); padding: 8px 4px; border-radius: 8px; font-size: 11px; cursor: pointer; text-align: center; }
     .day-btn.active { background: #0077b6; color: white; border-color: #0077b6; font-weight: bold; }
+    .bus-marker-hl { background: #f59e0b !important; font-size: 14px !important; line-height: 24px !important; border-radius: 14px !important; box-shadow: 0 0 0 5px rgba(245,158,11,0.35) !important; }
     .bus-marker { background: #ef4444; color: white; border: 2px solid white; border-radius: 11px; text-align: center; font-weight: bold; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
   </style>
 </head>
@@ -193,6 +194,8 @@
         <button class="day-btn" id="btn-sobota" onclick="zmienTypDniaModal('sobota')">Soboty</button>
         <button class="day-btn" id="btn-niedziela" onclick="zmienTypDniaModal('niedziela')">Niedziele / Święta</button>
       </div>
+
+      <div id="modal-nadjezdza" style="display:none;"></div>
 
       <div id="modal-odjazdy" style="display: flex; flex-direction: column; gap: 6px;"></div>
     </div>
@@ -401,7 +404,7 @@
             const numer = v.numer ? `<br>Pojazd nr: <b>${v.numer}</b>` : '';
             const kier = v.kierunek ? `<br>Kierunek: ${v.kierunek}` : '';
             L.marker([v.lat, v.lng], { icon })
-              .bindPopup(`<b>Linia ${v.linia}</b>${kier}${numer}`)
+              .bindPopup(`<b>Linia ${v.linia}</b>${kier}${numer}<br><span style="color:${opisOpoznienia(v.opoznienie).kolor}; font-weight:bold;">${opisOpoznienia(v.opoznienie).txt}</span>`)
               .addTo(pojazdyLayer);
           }
         });
@@ -545,6 +548,7 @@
     document.getElementById('modal-dni-filtr').style.display = 'none';
     document.getElementById('modal-nazwa').innerText = 'Linia ' + numerLinii;
     document.getElementById('modal-id').innerText = 'Przystanki na trasie';
+    document.getElementById('modal-nadjezdza').style.display = 'none';
     document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie...</div>';
     document.getElementById('modal-rozklad').style.display = 'flex';
 
@@ -585,9 +589,11 @@
     document.getElementById('modal-dni-filtr').style.display = 'flex';
     aktualizujGwiazdkeModal(id);
     aktualizujPrzyciskiDni();
+    document.getElementById('modal-nadjezdza').style.display = 'none';
     document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie rozkładu...</div>';
     document.getElementById('modal-rozklad').style.display = 'flex';
 
+    pobierzNadjezdzajace(id);
     pobierzOdjazdyDlaPrzystanku(id);
   }
 
@@ -614,13 +620,13 @@
         data.forEach(o => { if (!kierunki.has(o.linia)) kierunki.set(o.linia, new Set()); if (o.kierunek) kierunki.get(o.linia).add(o.kierunek); });
         const legenda = Array.from(kierunki.entries())
           .sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'pl', { numeric: true }))
-          .map(([linia, kier]) => `<div style="font-size:11px; color:var(--secondary-text);"><b style="color:#38bdf8;">${linia}</b> → ${Array.from(kier).slice(0, 3).join(' / ')}</div>`).join('');
+          .map(([linia, kier]) => `<div style="font-size:13px; color:var(--secondary-text); margin:2px 0;"><b style="color:#fff; background:#0077b6; border-radius:6px; padding:1px 8px; font-size:16px; margin-right:4px;">${linia}</b> → ${Array.from(kier).slice(0, 3).join(' / ')}</div>`).join('');
 
         const wiersze = Object.keys(grupyGodzin).sort().map(godzina => {
           const minuty = grupyGodzin[godzina].sort((a, b) => a.godzina.localeCompare(b.godzina)).map(o => `
             <span title="Linia ${o.linia} → ${o.kierunek}" style="display:inline-flex; align-items:baseline; gap:3px; background:var(--header-bg); border:1px solid var(--border-color); border-radius:8px; padding:3px 7px; margin:2px;">
-              <span style="font-size:10px; color:#38bdf8; font-weight:bold;">${o.linia}</span>
-              <span style="font-weight:bold; font-size:14px;">${o.godzina.substring(3, 5)}</span>
+              <span style="font-size:15px; color:#fff; background:#0077b6; border-radius:5px; padding:0 5px; font-weight:bold;">${o.linia}</span>
+              <span style="font-weight:bold; font-size:16px;">${o.godzina.substring(3, 5)}</span>
             </span>`).join('');
           return `
             <div style="display:flex; gap:10px; align-items:flex-start; border-bottom:1px solid var(--border-color); padding:6px 0;">
@@ -634,6 +640,79 @@
       .catch(() => {
         kontener.innerHTML = '<div style="color:#ef4444; font-size:12px;">Błąd pobierania odjazdów.</div>';
       });
+  }
+
+  let nadjezdzajace = [];
+  let wyroznionaWarstwa = null;
+
+  function opisOpoznienia(sek) {
+    if (sek === null || sek === undefined) return { txt: 'brak danych o opóźnieniu', kolor: 'var(--secondary-text)' };
+    const min = Math.round(Math.abs(sek) / 60);
+    if (min < 1) return { txt: 'jedzie zgodnie z rozkładem', kolor: '#22c55e' };
+    if (sek > 0) return { txt: 'opóźnienie ' + min + ' min', kolor: '#ef4444' };
+    return { txt: 'przyspieszenie ' + min + ' min', kolor: '#38bdf8' };
+  }
+
+  function pobierzNadjezdzajace(id) {
+    const box = document.getElementById('modal-nadjezdza');
+    if (!box) return;
+    if (aktywneMiasto !== 'krakow') { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    box.innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Szukam nadjeżdżających pojazdów...</div>';
+
+    fetch(`/api/nadjezdzajace/` + encodeURIComponent(id) + `?city=krakow&t=` + Date.now(), { cache: 'no-store' })
+      .then(res => res.json())
+      .then(lista => {
+        if (String(aktualnyPrzystanekId) !== String(id)) return;
+        nadjezdzajace = Array.isArray(lista) ? lista : [];
+        let html = '<div style="font-weight:bold; font-size:13px; margin-bottom:6px;">🚌 Nadjeżdża (do 5 min)</div>';
+        if (!nadjezdzajace.length) {
+          html += '<div style="color:var(--secondary-text); font-size:12px;">Brak pojazdów w ciągu 5 minut.</div>';
+        } else {
+          html += nadjezdzajace.map((p, i) => {
+            const o = opisOpoznienia(p.opoznienie);
+            const mapaInfo = p.lat !== null ? 'Pokaż na mapie ›' : 'brak pozycji GPS';
+            return `
+              <div onclick="pokazPojazdNaMapie(${i})" style="display:flex; align-items:center; gap:10px; background:var(--header-bg); border:1px solid var(--border-color); border-radius:10px; padding:8px 10px; margin-bottom:6px; cursor:pointer;">
+                <span style="background:#0077b6; color:#fff; font-weight:bold; font-size:20px; border-radius:8px; padding:2px 10px; min-width:48px; text-align:center;">${p.linia}</span>
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size:12px; color:var(--secondary-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.kierunek || ''}</div>
+                  <div style="font-size:12px; font-weight:bold; color:${o.kolor};">${o.txt}</div>
+                  <div style="font-size:11px; color:#38bdf8;">${mapaInfo}</div>
+                </div>
+                <div style="font-weight:bold; font-size:16px;">${p.za < 1 ? 'teraz' : 'za ' + p.za + ' min'}</div>
+              </div>`;
+          }).join('');
+        }
+        box.innerHTML = '<div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:10px; margin-bottom:4px;">' + html + '</div>';
+      })
+      .catch(() => { box.style.display = 'none'; });
+  }
+
+  function pokazPojazdNaMapie(i) {
+    const p = nadjezdzajace[i];
+    if (!p || p.lat === null || p.lat === undefined) return;
+    const przystanek = wszystkiePrzystanki.find(x => String(x.id) === String(aktualnyPrzystanekId));
+    document.getElementById('modal-rozklad').style.display = 'none';
+    przelaczZakladke('mapa');
+
+    setTimeout(() => {
+      if (!mapa) return;
+      if (wyroznionaWarstwa) { try { mapa.removeLayer(wyroznionaWarstwa); } catch (e) {} }
+      wyroznionaWarstwa = L.layerGroup().addTo(mapa);
+
+      if (przystanek) {
+        L.circleMarker([przystanek.lat, przystanek.lng], { radius: 10, color: '#facc15', weight: 3, fillColor: '#facc15', fillOpacity: 0.4 })
+          .bindTooltip(przystanek.nazwa, { permanent: true, direction: 'top' }).addTo(wyroznionaWarstwa);
+      }
+      const o = opisOpoznienia(p.opoznienie);
+      const icon = L.divIcon({ className: 'bus-marker bus-marker-hl', html: p.linia, iconSize: [52, 28], iconAnchor: [26, 14] });
+      const marker = L.marker([p.lat, p.lng], { icon, zIndexOffset: 1000 })
+        .bindPopup(`<b>Linia ${p.linia}</b>${p.kierunek ? '<br>Kierunek: ' + p.kierunek : ''}${p.numer ? '<br>Pojazd nr: <b>' + p.numer + '</b>' : ''}<br><span style="color:${o.kolor}; font-weight:bold;">${o.txt}</span><br>${p.za < 1 ? 'dojeżdża teraz' : 'na przystanku za ' + p.za + ' min'}`)
+        .addTo(wyroznionaWarstwa);
+      mapa.setView([p.lat, p.lng], 16);
+      marker.openPopup();
+    }, 450);
   }
 
   function zamknijModal(e) {

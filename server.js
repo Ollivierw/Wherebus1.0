@@ -283,9 +283,9 @@ function polaProto(buf) {
   const pola = {};
   let i = 0;
   const varint = () => {
-    let wynik = 0, mnoznik = 1, b;
-    do { b = buf[i++]; wynik += (b & 0x7f) * mnoznik; mnoznik *= 128; } while (b & 0x80);
-    return wynik;
+    let w = 0n, shift = 0n, b;
+    do { b = buf[i++]; w |= BigInt(b & 0x7f) << shift; shift += 7n; } while (b & 0x80);
+    return Number(BigInt.asIntN(64, w));
   };
   while (i < buf.length) {
     const klucz = varint();
@@ -322,42 +322,153 @@ function dekodujPojazdy(buffer) {
   }).filter(Boolean);
 }
 
+function dekodujTripUpdates(buffer) {
+  const tekst = (p, n) => p[n] ? p[n][0].toString('utf8') : '';
+  return (polaProto(buffer)[2] || []).map(surowy => {
+    const e = polaProto(surowy);
+    if (!e[3]) return null;
+    const tu = polaProto(e[3][0]);
+    const trip = tu[1] ? polaProto(tu[1][0]) : {};
+    const stopy = new Map();
+    let pierwszeOpoznienie = null;
+    (tu[2] || []).forEach(raw => {
+      const u = polaProto(raw);
+      const zdarzenie = u[2] ? polaProto(u[2][0]) : (u[3] ? polaProto(u[3][0]) : {});
+      const stopId = tekst(u, 4);
+      const opoznienie = zdarzenie[1] ? zdarzenie[1][0] : null;
+      if (pierwszeOpoznienie === null && opoznienie !== null) pierwszeOpoznienie = opoznienie;
+      if (stopId) stopy.set(stopId, { czas: zdarzenie[2] ? zdarzenie[2][0] : null, opoznienie });
+    });
+    return {
+      tripId: tekst(trip, 1),
+      routeId: tekst(trip, 5),
+      opoznienie: tu[5] ? tu[5][0] : pierwszeOpoznienie,
+      stopy
+    };
+  }).filter(Boolean);
+}
+
 // MPK autobusy (A), tramwaje (T), Mobilis (M)
-const ZRODLA_POZYCJI = ['A', 'T', 'M'].map(g => `https://gtfs.ztp.krakow.pl/VehiclePositions_${g}.pb`);
+const GRUPY_FEEDOW = ['A', 'T', 'M'];
+const cacheFeedow = {};
 
-app.get('/api/pojazdy', async (req, res) => {
-  const city = req.query.city || 'krakow';
-  if (city !== 'krakow') return res.json([]);
-
-  const wyniki = await Promise.all(ZRODLA_POZYCJI.map(async url => {
+async function pobierzFeed(nazwa, dekoduj) {
+  const c = cacheFeedow[nazwa];
+  if (c && Date.now() - c.t < 8000) return c.dane;
+  const wyniki = await Promise.all(GRUPY_FEEDOW.map(async g => {
+    const url = `https://gtfs.ztp.krakow.pl/${nazwa}_${g}.pb`;
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      return dekodujPojazdy(Buffer.from(await response.arrayBuffer()));
+      return dekoduj(Buffer.from(await response.arrayBuffer()));
     } catch (err) {
       console.warn(`[GTFS-RT] ${url}: ${err.message}`);
       return [];
     }
   }));
+  const dane = wyniki.flat();
+  cacheFeedow[nazwa] = { t: Date.now(), dane };
+  return dane;
+}
 
-  const dane = zaladujGTFSDlaMiasta('krakow');
-  const wszystkie = wyniki.flat();
-
-  // ?debug=1 pokazuje surowe identyfikatory z feedu (do diagnozy dopasowania linii)
-  if (req.query.debug) return res.json({ razem: wszystkie.length, probka: wszystkie.slice(0, 5) });
-
-  // Dopasowanie: pełny trip_id, sam numer kursu (przed "_"), route_id, ewentualnie etykieta
-  const poNumerze = new Map();
-  const numery = new Map();
-  if (dane) {
-    dane.tripMap.forEach((t, id) => poNumerze.set(id.split('_')[0], t));
-    dane.linie.forEach(l => { numery.set(l.id, l.numer); numery.set(l.id.replace(/\D/g, ''), l.numer); });
+// Kurs z rozkładu dla trip_id z feedu (pełny identyfikator albo sam numer przed "_")
+function znajdzKurs(dane, tripId) {
+  if (!dane || !tripId) return null;
+  if (!dane.poNumerze) {
+    dane.poNumerze = new Map();
+    dane.tripMap.forEach((t, id) => dane.poNumerze.set(id.split('_')[0], t));
   }
-  res.json(wszystkie.map(p => {
-    const trip = dane && (dane.tripMap.get(p.tripId) || poNumerze.get(String(p.tripId).split('_')[0]));
-    const linia = (trip && trip.linia) || numery.get(p.routeId) || numery.get(String(p.routeId).replace(/\D/g, '')) || '?';
-    return { id: p.id, numer: p.numer, linia, kierunek: trip ? trip.kierunek : '', lat: p.lat, lng: p.lng };
+  return dane.tripMap.get(tripId) || dane.poNumerze.get(String(tripId).split('_')[0]) || null;
+}
+
+function numerLinii(dane, p, kurs) {
+  if (kurs && kurs.linia) return kurs.linia;
+  if (!dane) return '?';
+  const l = dane.linie.find(x => x.id === p.routeId || x.id.replace(/\D/g, '') === String(p.routeId).replace(/\D/g, ''));
+  return (l && l.numer) || '?';
+}
+
+// Godzina HH:MM z rozkładu (czas polski, dzisiejsza data) jako sekundy epoch
+function epochPlanowany(hhmm) {
+  const dzis = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
+  const zgadniete = Date.parse(dzis + 'T' + hhmm + ':00Z');
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Warsaw', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    .formatToParts(new Date(zgadniete)).reduce((o, p) => (o[p.type] = Number(p.value), o), {});
+  const przesuniecie = Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) - zgadniete;
+  return Math.round((zgadniete - przesuniecie) / 1000);
+}
+
+app.get('/api/pojazdy', async (req, res) => {
+  const city = req.query.city || 'krakow';
+  if (city !== 'krakow') return res.json([]);
+
+  const [pozycje, aktualizacje] = await Promise.all([
+    pobierzFeed('VehiclePositions', dekodujPojazdy),
+    pobierzFeed('TripUpdates', dekodujTripUpdates)
+  ]);
+  const dane = zaladujGTFSDlaMiasta('krakow');
+
+  // ?debug=1 pokazuje surowe identyfikatory z feedów (do diagnozy dopasowania)
+  if (req.query.debug) {
+    return res.json({
+      pojazdy: pozycje.length, probkaPojazdow: pozycje.slice(0, 3),
+      aktualizacje: aktualizacje.length,
+      probkaAktualizacji: aktualizacje.slice(0, 2).map(t => ({ ...t, stopy: Array.from(t.stopy).slice(0, 3) }))
+    });
+  }
+
+  const opoznieniaKursow = new Map(aktualizacje.map(t => [t.tripId, t.opoznienie]));
+  res.json(pozycje.map(p => {
+    const kurs = znajdzKurs(dane, p.tripId);
+    const opoznienie = opoznieniaKursow.has(p.tripId) ? opoznieniaKursow.get(p.tripId) : null;
+    return { id: p.id, numer: p.numer, linia: numerLinii(dane, p, kurs), kierunek: kurs ? kurs.kierunek : '', opoznienie, lat: p.lat, lng: p.lng };
   }));
+});
+
+// Pojazdy, które dojadą na przystanek w ciągu 5 minut (z opóźnieniem lub przyspieszeniem)
+app.get('/api/nadjezdzajace/:stopId', async (req, res) => {
+  if ((req.query.city || 'krakow') !== 'krakow') return res.json([]);
+  const stopId = String(req.params.stopId);
+
+  const [pozycje, aktualizacje] = await Promise.all([
+    pobierzFeed('VehiclePositions', dekodujPojazdy),
+    pobierzFeed('TripUpdates', dekodujTripUpdates)
+  ]);
+  const dane = zaladujGTFSDlaMiasta('krakow');
+  const poKursie = new Map(pozycje.map(p => [p.tripId, p]));
+  const odjazdy = dane ? (dane.odjazdyPoPrzystanku.get(stopId) || []) : [];
+  const teraz = Math.floor(Date.now() / 1000);
+  const wynik = [];
+
+  aktualizacje.forEach(t => {
+    const s = t.stopy.get(stopId);
+    if (!s) return;
+    const kurs = znajdzKurs(dane, t.tripId);
+    const wpis = kurs && odjazdy.find(o => o.trip === kurs);
+    const planowany = wpis ? epochPlanowany(wpis.godzina) : null;
+
+    let czas = s.czas;
+    if (!czas && planowany !== null && s.opoznienie !== null) czas = planowany + s.opoznienie;
+    if (!czas) return;
+    const za = czas - teraz;
+    if (za < -30 || za > 300) return;
+
+    let opoznienie = s.opoznienie !== null ? s.opoznienie : (planowany !== null ? czas - planowany : t.opoznienie);
+    const p = poKursie.get(t.tripId);
+    wynik.push({
+      linia: numerLinii(dane, t, kurs),
+      kierunek: kurs ? kurs.kierunek : '',
+      numer: p ? p.numer : '',
+      id: p ? p.id : '',
+      za: Math.max(0, Math.round(za / 60)),
+      opoznienie,
+      lat: p ? p.lat : null,
+      lng: p ? p.lng : null
+    });
+  });
+
+  wynik.sort((a, b) => a.za - b.za);
+  res.json(wynik);
 });
 
 app.listen(PORT, () => {
@@ -365,4 +476,4 @@ app.listen(PORT, () => {
 });
 
 
-                          
+    

@@ -310,6 +310,7 @@
         <option value="walbrzych" selected>Wałbrzych</option>
         <option value="wroclaw">Wrocław</option>
         <option value="krakow">Kraków</option>
+        <option value="gzm">Metropolia GZM</option>
       </select>
       <svg class="ic"><use href="#i-down"/></svg>
     </div>
@@ -418,7 +419,16 @@
   let wszystkiePrzystanki = [];
   let wszystkieLinie = [];
   let aktywneMiasto = 'walbrzych';
-  let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
+  // Miasta z danymi na żywo (GTFS-Realtime) - muszą mieć źródło w ZRODLA_RT w server.js
+  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm']);
+
+  const CENTRA_MIAST = {
+    walbrzych: { lat: 50.7714, lng: 16.2843 },
+    wroclaw: { lat: 51.1079, lng: 17.0385 },
+    krakow: { lat: 50.0647, lng: 19.9450 },
+    gzm: { lat: 50.2649, lng: 19.0238 } // Katowice
+  };
+  let mojaPozycja = { ...CENTRA_MIAST.walbrzych };
   let mapa = null;
   let warstwaKafli = null;
   let userMarker = null;
@@ -520,13 +530,7 @@
     wszystkiePrzystanki = [];
     wszystkieLinie = [];
 
-    if (miasto === 'walbrzych') {
-      mojaPozycja = { lat: 50.7714, lng: 16.2843 };
-    } else if (miasto === 'wroclaw') {
-      mojaPozycja = { lat: 51.1079, lng: 17.0385 };
-    } else if (miasto === 'krakow') {
-      mojaPozycja = { lat: 50.0647, lng: 19.9450 };
-    }
+    mojaPozycja = { ...(CENTRA_MIAST[miasto] || CENTRA_MIAST.walbrzych) };
 
     if (interwalPojazdow) {
       clearInterval(interwalPojazdow);
@@ -609,13 +613,7 @@
         console.warn('Błąd GPS:', err);
         if (statusEl) statusEl.innerText = 'Centrum miasta';
 
-        if (aktywneMiasto === 'walbrzych') {
-          mojaPozycja = { lat: 50.7714, lng: 16.2843 };
-        } else if (aktywneMiasto === 'wroclaw') {
-          mojaPozycja = { lat: 51.1079, lng: 17.0385 };
-        } else {
-          mojaPozycja = { lat: 50.0647, lng: 19.9450 };
-        }
+        mojaPozycja = { ...(CENTRA_MIAST[aktywneMiasto] || CENTRA_MIAST.walbrzych) };
 
         if (aktualnyTrybPrzystankow === 'poblizu') {
           renderujListePrzystankow('poblizu');
@@ -626,9 +624,9 @@
   }
 
   function odswiezPojazdyNaMapie() {
-    if (!mapa || aktywneMiasto !== 'krakow') return;
+    if (!mapa || !MIASTA_NA_ZYWO.has(aktywneMiasto)) return;
 
-    fetch(`/api/pojazdy?city=krakow&t=` + Date.now(), { cache: 'no-store' })
+    fetch(`/api/pojazdy?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(pojazdy => {
         if (!pojazdyLayer) {
@@ -689,7 +687,7 @@
           mapa.invalidateSize();
         }
 
-        if (aktywneMiasto === 'krakow') {
+        if (MIASTA_NA_ZYWO.has(aktywneMiasto)) {
           odswiezPojazdyNaMapie();
           if (!interwalPojazdow) {
             interwalPojazdow = setInterval(odswiezPojazdyNaMapie, 15000);
@@ -921,11 +919,11 @@
   function pobierzNadjezdzajace(id) {
     const box = document.getElementById('modal-nadjezdza');
     if (!box) return;
-    if (aktywneMiasto !== 'krakow') { box.style.display = 'none'; return; }
+    if (!MIASTA_NA_ZYWO.has(aktywneMiasto)) { box.style.display = 'none'; return; }
     box.style.display = 'block';
     box.innerHTML = '<div class="msg">Szukam nadjeżdżających pojazdów…</div>';
 
-    fetch(`/api/nadjezdzajace/` + encodeURIComponent(id) + `?city=krakow&t=` + Date.now(), { cache: 'no-store' })
+    fetch(`/api/nadjezdzajace/` + encodeURIComponent(id) + `?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(lista => {
         if (String(aktualnyPrzystanekId) !== String(id)) return;

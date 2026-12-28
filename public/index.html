@@ -2,212 +2,416 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="theme-color" content="#0a0c0f">
   <title>WhereBus - Transit App</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg-color: #090d16;
-      --text-color: #ffffff;
-      --card-bg: #131c2e;
-      --header-bg: #090d16;
-      --border-color: rgba(255,255,255,0.08);
-      --secondary-text: #8d99ae;
+      --bg: #0a0c0f;
+      --surface: #12161b;
+      --surface-2: #1a2027;
+      --line: rgba(238, 241, 234, 0.08);
+      --line-strong: rgba(238, 241, 234, 0.16);
+      --text: #eef1ea;
+      --muted: #7f8a96;
+      --accent: #cdf53b;
+      --accent-ink: #0a0c0f;
+      --accent-text: #cdf53b;
+      --amber: #ffb020;
+      --danger: #ff6a58;
+      --ok: #4be38a;
+      --info: #7cc8ff;
+      --grid: rgba(238, 241, 234, 0.045);
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+      --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     }
 
     body.light-mode {
-      --bg-color: #f1f5f9;
-      --text-color: #0f172a;
-      --card-bg: #ffffff;
-      --header-bg: #ffffff;
-      --border-color: rgba(0,0,0,0.08);
-      --secondary-text: #64748b;
+      --bg: #eceee7;
+      --surface: #fbfbf7;
+      --surface-2: #f0f2ea;
+      --line: rgba(10, 12, 15, 0.1);
+      --line-strong: rgba(10, 12, 15, 0.2);
+      --text: #0d1014;
+      --muted: #5f6872;
+      --accent: #0d1014;
+      --accent-ink: #cdf53b;
+      --accent-text: #3f5d00;
+      --amber: #b86e00;
+      --danger: #d1361f;
+      --ok: #137a3f;
+      --info: #0a6aa8;
+      --grid: rgba(10, 12, 15, 0.05);
+      --shadow: 0 14px 30px rgba(20, 26, 10, 0.14);
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+    html, body { height: 100%; }
     body {
-      margin: 0; padding: 0; background: var(--bg-color); color: var(--text-color);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      overflow: hidden; transition: background 0.3s, color 0.3s; height: 100dvh;
+      margin: 0; padding: 0; color: var(--text); font-family: var(--sans);
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+      background-size: 22px 22px;
+      overflow: hidden; height: 100dvh;
+      transition: background-color .3s, color .3s;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font-family: inherit; }
+    .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .ic.fill { fill: currentColor; stroke: none; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    #app {
+      display: flex; flex-direction: column; height: 100dvh; width: 100%;
+      max-width: 560px; margin: 0 auto; overflow: hidden; position: relative;
+      padding-top: env(safe-area-inset-top);
     }
 
-    #app { display: flex; flex-direction: column; height: 100dvh; width: 100vw; overflow: hidden; }
-
+    /* ---------- header ---------- */
     .wb-header {
-      background: var(--header-bg); padding: 10px 16px; border-bottom: 1px solid var(--border-color);
-      display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 16px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 16px 6px; z-index: 10;
     }
-
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--accent-ink);
+      display: grid; place-items: center; flex: none;
+    }
+    .brand-mark .ic { width: 18px; height: 18px; stroke-width: 2; }
+    .brand-name { font-weight: 800; font-size: 13px; letter-spacing: .22em; }
+    .city-wrap { position: relative; display: flex; align-items: center; }
+    .city-wrap .ic { position: absolute; right: 10px; width: 14px; height: 14px; pointer-events: none; color: var(--muted); }
     .wb-city-selector {
-      background: var(--card-bg);
-      color: var(--text-color);
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      outline: none;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      appearance: none; -webkit-appearance: none; background: var(--surface); color: var(--text);
+      border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 32px 8px 14px;
+      font-size: 13px; font-weight: 600; outline: none; cursor: pointer; transition: border-color .2s;
     }
+    .wb-city-selector:focus-visible { border-color: var(--accent-text); }
 
-    .wb-city-selector:hover {
-      border-color: #38bdf8;
-    }
-
+    /* ---------- screens ---------- */
     .wb-screen {
-      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch;
+      flex: 1; overflow-y: auto; padding: 10px 16px 18px; flex-direction: column; gap: 14px;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
     }
+    .wb-screen::-webkit-scrollbar { display: none; }
+    #widok-start { display: flex; }
 
-    .wb-search-banner {
-      background: linear-gradient(135deg, #0077b6 0%, #03045e 100%);
-      border-radius: 12px; padding: 14px; color: #ffffff;
+    .hero { display: flex; justify-content: space-between; align-items: flex-end; padding: 6px 2px 0; }
+    .hero h1 { margin: 0; font-size: 34px; line-height: 1.02; font-weight: 800; letter-spacing: -.03em; }
+    .hero h1 span { color: var(--accent-text); }
+    .clock { text-align: right; font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .clock b { display: block; font-size: 22px; color: var(--text); font-weight: 600; letter-spacing: .02em; }
+
+    .search {
+      display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line-strong);
+      border-radius: 16px; padding: 0 14px; transition: border-color .2s, box-shadow .2s;
     }
+    .search:focus-within { border-color: var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-text) 18%, transparent); }
+    .search .ic { color: var(--muted); }
+    .wb-search-input {
+      flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text);
+      font-size: 16px; padding: 15px 0;
+    }
+    .wb-search-input::placeholder { color: var(--muted); }
+    .list-filter { flex: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 13px 14px; width: 100%; }
+    .list-filter:focus { border-color: var(--accent-text); }
 
     .wb-gps-banner {
-      background: linear-gradient(135deg, #0077b6 0%, #023e8a 100%);
-      color: #ffffff; border-radius: 12px; padding: 14px; display: flex; align-items: center; gap: 12px;
-      cursor: pointer; box-shadow: 0 4px 12px rgba(0, 119, 182, 0.25); animation: pulse-banner 2s infinite;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: none; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; cursor: pointer;
+      background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent-text) 40%, transparent);
     }
-
-    @keyframes pulse-banner {
-      0% { transform: scale(1); } 50% { transform: scale(1.01); } 100% { transform: scale(1); }
-    }
-
-    .wb-search-input {
-      width: 100%; background: rgba(255,255,255,0.15); border: none; border-radius: 8px;
-      padding: 10px 12px; color: white; font-size: 14px; outline: none; margin-top: 8px;
-    }
-
-    body.light-mode .wb-search-input { background: rgba(0,0,0,0.06); color: #0f172a; }
-    body.light-mode .wb-search-input::placeholder { color: #64748b; }
+    .wb-gps-banner .lead { width: 36px; height: 36px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
+    .wb-gps-banner .t1 { font-weight: 700; font-size: 14px; }
+    .wb-gps-banner .t2 { font-size: 12px; color: var(--muted); margin-top: 1px; }
+    .wb-gps-banner .chev { color: var(--muted); }
 
     .wb-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .wb-tile { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px; cursor: pointer; text-align: left; color: var(--text-color); }
-    .wb-stop-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: var(--text-color); }
-    
-    .wb-nav {
-      background: var(--header-bg); border-top: 1px solid var(--border-color);
-      display: flex; justify-content: space-around; padding: 10px 0; z-index: 10;
+    .wb-tile {
+      position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px;
+      cursor: pointer; text-align: left; color: var(--text); display: flex; flex-direction: column; gap: 14px; min-height: 108px;
+      transition: transform .15s, border-color .2s;
     }
-    .wb-nav-item { background: none; border: none; color: var(--secondary-text); font-size: 11px; cursor: pointer; text-align: center; flex: 1; padding: 4px 0; }
-    .wb-nav-item.active { color: #38bdf8; font-weight: bold; }
+    .wb-tile:active { transform: scale(.975); border-color: var(--line-strong); }
+    .tile-top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+    .tile-ic { width: 34px; height: 34px; border-radius: 11px; background: var(--surface-2); display: grid; place-items: center; color: var(--accent-text); }
+    .tile-label { font-weight: 700; font-size: 15px; }
+    .tile-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+    .wb-tile.wide { flex-direction: row; align-items: center; min-height: 0; gap: 12px; }
+    .wb-tile.wide .tile-label { flex: 1; }
 
-    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: flex-end; z-index: 3000; }
-    .modal-content { background: var(--card-bg); color: var(--text-color); width: 100%; max-height: 82vh; border-radius: 20px 20px 0 0; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .section-label {
+      display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: .16em;
+      text-transform: uppercase; color: var(--muted); margin-top: 2px;
+    }
+    .section-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+    .stop {
+      display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; color: var(--text);
+      transition: transform .15s, border-color .2s;
+    }
+    .stop:active { transform: scale(.985); border-color: var(--line-strong); }
+    .stop-glyph { width: 34px; height: 34px; border-radius: 11px; background: var(--surface-2); display: grid; place-items: center; color: var(--accent-text); flex: none; }
+    .stop-main { flex: 1; min-width: 0; }
+    .stop-name { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stop-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+    .stop .chev { color: var(--muted); width: 16px; height: 16px; }
+    .dist { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--surface-2); border-radius: 8px; padding: 4px 8px; white-space: nowrap; }
+    .empty { color: var(--muted); font-size: 13px; padding: 14px; border: 1px dashed var(--line-strong); border-radius: 14px; text-align: center; }
+    .stop.sm { margin: 0; padding: 10px 12px; }
+
+    /* ---------- lines ---------- */
+    .screen-title { font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin: 4px 2px 0; }
     .wb-lines-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .wb-line-box { background: #0077b6; color: white; border-radius: 10px; padding: 14px 4px; text-align: center; font-weight: bold; font-size: 15px; cursor: pointer; }
-    .days-filter { display: flex; gap: 6px; margin-bottom: 4px; }
-    .day-btn { flex: 1; background: var(--header-bg); border: 1px solid var(--border-color); color: var(--secondary-text); padding: 8px 4px; border-radius: 8px; font-size: 11px; cursor: pointer; text-align: center; }
-    .day-btn.active { background: #0077b6; color: white; border-color: #0077b6; font-weight: bold; }
-    .bus-marker-hl { background: #f59e0b !important; font-size: 14px !important; line-height: 24px !important; border-radius: 14px !important; box-shadow: 0 0 0 5px rgba(245,158,11,0.35) !important; }
-    .bus-marker { background: #ef4444; color: white; border: 2px solid white; border-radius: 11px; text-align: center; font-weight: bold; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+    .wb-line-box {
+      background: var(--surface); border: 1px solid var(--line); color: var(--text); border-radius: 14px; padding: 16px 4px;
+      text-align: center; font-weight: 800; font-size: 18px; cursor: pointer; font-family: var(--mono);
+      transition: transform .15s, background .2s, color .2s;
+    }
+    .wb-line-box:active { transform: scale(.95); background: var(--accent); color: var(--accent-ink); }
+
+    .badge {
+      display: inline-block; background: var(--accent); color: var(--accent-ink); font-family: var(--mono); font-weight: 800;
+      border-radius: 7px; padding: 2px 8px; font-size: 15px; line-height: 1.35; text-align: center; min-width: 32px;
+    }
+    .badge.lg { font-size: 20px; padding: 4px 11px; min-width: 52px; border-radius: 9px; }
+    .badge.sm { font-size: 13px; padding: 0 6px; min-width: 0; border-radius: 5px; }
+
+    /* ---------- settings ---------- */
+    .set-row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; }
+    .set-row .tile-label { font-size: 14.5px; }
+    .about { margin-top: auto; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .14em; padding: 10px; }
+
+    /* ---------- dock ---------- */
+    .wb-nav {
+      display: flex; justify-content: space-between; gap: 2px; z-index: 10; margin: 0 12px calc(10px + env(safe-area-inset-bottom));
+      padding: 6px; border-radius: 24px; background: color-mix(in srgb, var(--surface) 82%, transparent);
+      border: 1px solid var(--line-strong); box-shadow: var(--shadow);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+    }
+    .wb-nav-item {
+      flex: 1; background: none; border: none; color: var(--muted); font-size: 10.5px; font-weight: 600; cursor: pointer;
+      padding: 8px 0 7px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      transition: background .2s, color .2s;
+    }
+    .wb-nav-item .ic { width: 22px; height: 22px; }
+    .wb-nav-item.active { background: var(--accent); color: var(--accent-ink); }
+
+    /* ---------- bottom sheet ---------- */
+    .modal {
+      position: fixed; inset: 0; background: rgba(4, 6, 8, 0.6); display: none; align-items: flex-end; justify-content: center; z-index: 3000;
+      -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade .2s ease;
+    }
+    .modal-content {
+      background: var(--surface); color: var(--text); width: 100%; max-width: 560px; max-height: 86dvh; border-radius: 26px 26px 0 0;
+      padding: 0 16px calc(18px + env(safe-area-inset-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+      border: 1px solid var(--line-strong); border-bottom: none; animation: rise .28s cubic-bezier(.2, .8, .2, 1);
+      scrollbar-width: none;
+    }
+    .modal-content::-webkit-scrollbar { display: none; }
+    @keyframes rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    .grab { width: 38px; height: 4px; border-radius: 4px; background: var(--line-strong); margin: 10px auto 2px; flex: none; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 3; background: var(--surface); padding: 2px 0 8px; box-shadow: 0 8px 10px -8px var(--surface); }
+    .sheet-title { font-weight: 800; font-size: 20px; letter-spacing: -.02em; }
+    .sheet-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+    .round-btn {
+      width: 40px; height: 40px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--line);
+      color: var(--text); display: grid; place-items: center; cursor: pointer; flex: none;
+    }
+    .round-btn.on { background: var(--accent); color: var(--accent-ink); }
+    .round-btn.on .ic { fill: currentColor; }
+
+    .days-filter { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 14px; border: 1px solid var(--line); }
+    .day-btn { flex: 1; background: transparent; border: none; color: var(--muted); padding: 9px 4px; border-radius: 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: center; }
+    .day-btn.active { background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+
+    .panel { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+    .legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 4px 0; }
+    .hour-row { display: flex; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 9px 0; }
+    .hour-row:last-child { border-bottom: none; }
+    .hour-row .hh { min-width: 38px; font-weight: 700; font-size: 20px; color: var(--accent-text); font-family: var(--mono); line-height: 1.5; }
+    .hour-row.now { background: linear-gradient(90deg, color-mix(in srgb, var(--accent-text) 14%, transparent), transparent 70%); margin: 0 -8px; padding: 9px 8px; border-radius: 12px; }
+    .mins { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px 4px 5px; }
+    .chip .min { font-family: var(--mono); font-weight: 700; font-size: 16px; }
+    .chip.past { opacity: .35; }
+    .msg { color: var(--muted); font-size: 13px; padding: 6px 0; }
+    .msg.err { color: var(--danger); }
+
+    .arr-head { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: ping 1.8s infinite; }
+    @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+    .arrival { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 9px 11px; margin-bottom: 6px; cursor: pointer; }
+    .arrival:last-child { margin-bottom: 0; }
+    .arrival .mid { flex: 1; min-width: 0; }
+    .arrival .dir { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .arrival .delay { font-size: 12px; font-weight: 700; }
+    .arrival .onmap { font-size: 11px; color: var(--info); }
+    .arrival .eta { font-family: var(--mono); font-weight: 800; font-size: 17px; text-align: right; white-space: nowrap; }
+
+    /* ---------- map ---------- */
+    #widok-mapy { display: none; flex: 1; flex-direction: column; margin: 6px 12px 10px; border-radius: 24px; overflow: hidden; border: 1px solid var(--line-strong); }
+    #map { flex: 1; width: 100%; background: var(--surface); }
+    .leaflet-container { font-family: var(--sans); background: var(--surface); }
+    .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 75%, transparent) !important; color: var(--muted) !important; font-size: 9px; border-radius: 8px 0 0 0; }
+    .leaflet-control-attribution a { color: var(--muted) !important; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--text); box-shadow: var(--shadow); border: 1px solid var(--line-strong); }
+    .leaflet-popup-content-wrapper { border-radius: 16px; }
+    .leaflet-popup-content { margin: 12px 14px; line-height: 1.5; font-size: 13px; }
+    .leaflet-popup-close-button { color: var(--muted) !important; }
+    .leaflet-tooltip { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; font-weight: 700; box-shadow: var(--shadow); }
+    .leaflet-tooltip-top::before { border-top-color: var(--line-strong); }
+    path.stop-dot { fill: var(--accent); fill-opacity: 1; stroke: var(--bg); stroke-width: 1.5; }
+    .me-pulse { position: relative; }
+    .me-pulse i { position: absolute; inset: 5px; border-radius: 50%; background: var(--info); border: 2px solid var(--bg); }
+    .me-pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--info); opacity: .5; animation: halo 2s infinite; }
+    @keyframes halo { 0% { transform: scale(.4); opacity: .6; } 100% { transform: scale(1.6); opacity: 0; } }
+    .bus-marker { background: var(--accent); color: var(--accent-ink); border: 2px solid var(--bg); border-radius: 8px; text-align: center; font-family: var(--mono); font-weight: 800; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+    .bus-marker-hl { background: var(--amber) !important; color: #0a0c0f !important; font-size: 14px !important; line-height: 24px !important; border-radius: 10px !important; box-shadow: 0 0 0 6px color-mix(in srgb, var(--amber) 35%, transparent) !important; }
+
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
+  <!-- icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 19V9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v10"/><path d="M5 13h14"/><circle cx="8.5" cy="16.5" r=".6"/><circle cx="15.5" cy="16.5" r=".6"/><path d="M7 19v2M17 19v2"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></symbol>
+      <symbol id="i-bus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16"/><path d="M7 20v-3M17 20v-3"/><circle cx="8" cy="14.2" r=".5"/><circle cx="16" cy="14.2" r=".5"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/></symbol>
+    </defs>
+  </svg>
+
   <div id="app">
   <div class="wb-header">
-    <div style="display: flex; align-items: center; gap: 10px;">
-      <span style="font-size: 18px;">🚍</span>
-      <select id="wybor-miasta" class="wb-city-selector" onchange="zmienMiasto(this.value)">
-        <option value="walbrzych" selected>📍 Wałbrzych</option>
-        <option value="wroclaw">📍 Wrocław</option>
-        <option value="krakow">📍 Kraków</option>
-      </select>
+    <div class="brand">
+      <div class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></div>
+      <span class="brand-name">WHEREBUS</span>
     </div>
-    <span id="licznik-danych" style="font-size: 12px; color: var(--secondary-text);"></span>
+    <div class="city-wrap">
+      <select id="wybor-miasta" class="wb-city-selector" onchange="zmienMiasto(this.value)" aria-label="Miasto">
+        <option value="walbrzych" selected>Wałbrzych</option>
+        <option value="wroclaw">Wrocław</option>
+        <option value="krakow">Kraków</option>
+      </select>
+      <svg class="ic"><use href="#i-down"/></svg>
+    </div>
   </div>
 
   <div id="widok-start" class="wb-screen">
-    <div id="gps-banner" class="wb-gps-banner" style="display: none;" onclick="uruchomGPSZBaneru()">
-      <div style="font-size: 24px;">📍</div>
-      <div style="flex: 1;">
-        <div style="font-weight: bold; font-size: 14px;">Włącz lokalizację GPS</div>
-        <div style="font-size: 11px; opacity: 0.85;">Kliknij, aby dopasować przystanki w pobliżu.</div>
-      </div>
-      <div style="font-size: 18px; font-weight: bold;">›</div>
+    <div class="hero">
+      <h1>Dokąd<br>dziś<span>?</span></h1>
+      <div class="clock mono"><b id="zegar">--:--</b><span id="licznik-danych"></span></div>
     </div>
 
-    <div class="wb-search-banner">
-      <div style="font-weight: bold;">Wyszukaj przystanek</div>
-      <input type="text" id="glowne-szukanie" class="wb-search-input" placeholder="Wpisz nazwę...">
+    <div id="gps-banner" class="wb-gps-banner" onclick="uruchomGPSZBaneru()">
+      <div class="lead"><svg class="ic"><use href="#i-gps"/></svg></div>
+      <div style="flex:1;">
+        <div class="t1">Włącz lokalizację</div>
+        <div class="t2">Pokażemy przystanki w pobliżu.</div>
+      </div>
+      <svg class="ic chev"><use href="#i-chev"/></svg>
     </div>
+
+    <label class="search">
+      <svg class="ic"><use href="#i-search"/></svg>
+      <input type="text" id="glowne-szukanie" class="wb-search-input" placeholder="Szukaj przystanku" autocomplete="off">
+    </label>
 
     <div class="wb-grid-2x2">
       <button class="wb-tile" onclick="kliknietoPoblizu()">
-        <div style="font-size: 18px;">📍</div>
-        <div style="font-weight: bold; margin-top: 4px;">W pobliżu</div>
-        <div id="status-gps" style="font-size: 11px; color: var(--secondary-text);">Kliknij, aby włączyć GPS</div>
+        <div class="tile-top"><div class="tile-ic"><svg class="ic"><use href="#i-gps"/></svg></div><svg class="ic"><use href="#i-chev"/></svg></div>
+        <div><div class="tile-label">W pobliżu</div><div id="status-gps" class="tile-sub">Włącz GPS</div></div>
       </button>
       <button class="wb-tile" onclick="przelaczZakladke('ulubione')">
-        <div style="font-size: 18px;">⭐</div>
-        <div style="font-weight: bold; margin-top: 4px;">Ulubione</div>
-        <div id="licznik-ulubionych" style="font-size: 11px; color: var(--secondary-text);">0 zapisanych</div>
+        <div class="tile-top"><div class="tile-ic"><svg class="ic"><use href="#i-star"/></svg></div><svg class="ic"><use href="#i-chev"/></svg></div>
+        <div><div class="tile-label">Ulubione</div><div id="licznik-ulubionych" class="tile-sub">0 zapisanych</div></div>
       </button>
     </div>
 
-    <div style="font-size: 13px; font-weight: bold; color: var(--secondary-text); margin-top: 6px;">Ulubione przystanki</div>
+    <div class="section-label">Ulubione przystanki</div>
     <div id="sekcja-ulubionych"></div>
   </div>
 
-  <div id="widok-mapy" style="display:none; flex:1; flex-direction:column;">
-    <div id="map" style="flex:1; width:100%;"></div>
+  <div id="widok-mapy">
+    <div id="map"></div>
   </div>
 
   <div id="widok-szuflada" class="wb-screen" style="display:none;">
-    <input type="text" id="filtr-szuflady" class="wb-search-input" placeholder="Szukaj na liście..." oninput="renderujListePrzystankow(aktualnyTrybPrzystankow)">
+    <div class="screen-title">Przystanki</div>
+    <input type="text" id="filtr-szuflady" class="wb-search-input list-filter" placeholder="Filtruj listę" oninput="renderujListePrzystankow(aktualnyTrybPrzystankow)">
     <div id="szuflada-lista"></div>
   </div>
 
   <div id="widok-linie" class="wb-screen" style="display:none;">
-    <div style="font-weight: bold; font-size: 15px;">Linie autobusowe</div>
-    <div id="linie-kontener" class="wb-lines-grid" style="margin-top: 8px;"></div>
+    <div class="screen-title">Linie</div>
+    <div id="linie-kontener" class="wb-lines-grid"></div>
   </div>
 
   <div id="widok-ustawienia" class="wb-screen" style="display:none;">
-    <div style="font-weight: bold; font-size: 15px; margin-bottom: 6px;">Ustawienia</div>
-    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="uruchomGPS()">Włącz / Odśwież GPS</button>
-    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="przelaczMotyw()">🌓 Przełącz motyw (Ciemny / Jasny)</button>
-    <button class="wb-tile" style="width: 100%; text-align: center;" onclick="wymusOdswiezenieCache()">Wymuś świeże dane</button>
+    <div class="screen-title">Ustawienia</div>
+    <button class="wb-tile wide set-row" onclick="uruchomGPS()">
+      <div class="tile-ic"><svg class="ic"><use href="#i-gps"/></svg></div><div class="tile-label">Włącz / odśwież GPS</div><svg class="ic" style="color:var(--muted)"><use href="#i-chev"/></svg>
+    </button>
+    <button class="wb-tile wide set-row" onclick="przelaczMotyw()">
+      <div class="tile-ic"><svg class="ic"><use href="#i-moon"/></svg></div><div class="tile-label">Motyw ciemny / jasny</div><svg class="ic" style="color:var(--muted)"><use href="#i-chev"/></svg>
+    </button>
+    <button class="wb-tile wide set-row" onclick="wymusOdswiezenieCache()">
+      <div class="tile-ic"><svg class="ic"><use href="#i-refresh"/></svg></div><div class="tile-label">Wymuś świeże dane</div><svg class="ic" style="color:var(--muted)"><use href="#i-chev"/></svg>
+    </button>
+    <div class="about mono">WHEREBUS 1.0</div>
   </div>
 
   <div id="modal-rozklad" class="modal" onclick="zamknijModal(event)">
     <div class="modal-content" onclick="event.stopPropagation()">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <div>
-          <div id="modal-nazwa" style="font-weight: bold; font-size: 15px;">Przystanek</div>
-          <div id="modal-id" style="font-size: 11px; color: var(--secondary-text);">ID: -</div>
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <div style="min-width:0;">
+          <div id="modal-nazwa" class="sheet-title">Przystanek</div>
+          <div id="modal-id" class="sheet-sub">ID: -</div>
         </div>
-        <div style="display:flex; gap:10px; align-items:center;">
-          <button id="btn-ulubiony-modal" onclick="przelaczUlubionyModal()" style="background:var(--header-bg); border:1px solid var(--border-color); color:var(--text-color); border-radius:8px; padding:6px 10px; font-size:13px; cursor:pointer;">☆</button>
-          <button onclick="document.getElementById('modal-rozklad').style.display='none'" style="background:none; border:none; color:var(--text-color); font-size:20px; cursor:pointer;">✕</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button id="btn-ulubiony-modal" class="round-btn" onclick="przelaczUlubionyModal()" aria-label="Ulubiony"><svg class="ic"><use href="#i-star"/></svg></button>
+          <button class="round-btn" onclick="document.getElementById('modal-rozklad').style.display='none'" aria-label="Zamknij"><svg class="ic"><use href="#i-close"/></svg></button>
         </div>
       </div>
 
       <div id="modal-dni-filtr" class="days-filter">
         <button class="day-btn active" id="btn-roboczy" onclick="zmienTypDniaModal('roboczy')">Dni robocze</button>
         <button class="day-btn" id="btn-sobota" onclick="zmienTypDniaModal('sobota')">Soboty</button>
-        <button class="day-btn" id="btn-niedziela" onclick="zmienTypDniaModal('niedziela')">Niedziele / Święta</button>
+        <button class="day-btn" id="btn-niedziela" onclick="zmienTypDniaModal('niedziela')">Niedz. / święta</button>
       </div>
 
       <div id="modal-nadjezdza" style="display:none;"></div>
 
-      <div id="modal-odjazdy" style="display: flex; flex-direction: column; gap: 6px;"></div>
+      <div id="modal-odjazdy" style="display: flex; flex-direction: column; gap: 8px;"></div>
     </div>
   </div>
 
-  <div class="wb-nav">
-    <button class="wb-nav-item active" onclick="przelaczZakladke('start')">🏠 Start</button>
-    <button class="wb-nav-item" onclick="przelaczZakladke('przystanki')">🚏 Przystanki</button>
-    <button class="wb-nav-item" onclick="przelaczZakladke('mapa')">🗺️ Mapa</button>
-    <button class="wb-nav-item" onclick="przelaczZakladke('linie')">🚌 Linie</button>
-    <button class="wb-nav-item" onclick="przelaczZakladke('ustawienia')">⚙️ Ustawienia</button>
-  </div>
+  <nav class="wb-nav">
+    <button class="wb-nav-item active" onclick="przelaczZakladke('start')"><svg class="ic"><use href="#i-home"/></svg>Start</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('przystanki')"><svg class="ic"><use href="#i-stop"/></svg>Przystanki</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('mapa')"><svg class="ic"><use href="#i-map"/></svg>Mapa</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('linie')"><svg class="ic"><use href="#i-bus"/></svg>Linie</button>
+    <button class="wb-nav-item" onclick="przelaczZakladke('ustawienia')"><svg class="ic"><use href="#i-gear"/></svg>Ustawienia</button>
+  </nav>
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -216,12 +420,20 @@
   let aktywneMiasto = 'walbrzych';
   let mojaPozycja = { lat: 50.7714, lng: 16.2843 };
   let mapa = null;
+  let warstwaKafli = null;
   let userMarker = null;
   let pojazdyLayer = null;
   let interwalPojazdow = null;
   let aktualnyPrzystanekId = null;
   let wybranyTypDnia = wykryjDzisiejszyTypDnia();
   let aktualnyTrybPrzystankow = 'przystanki';
+
+  function esc(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function ikona(nazwa, klasa) {
+    return `<svg class="ic ${klasa || ''}"><use href="#i-${nazwa}"/></svg>`;
+  }
 
   function wykryjDzisiejszyTypDnia() {
     const dzien = new Date().getDay();
@@ -230,10 +442,37 @@
     return 'roboczy';
   }
 
+  function tykZegar() {
+    const el = document.getElementById('zegar');
+    if (!el) return;
+    const d = new Date();
+    el.innerText = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function stworzKafle() {
+    const jasny = document.body.classList.contains('light-mode');
+    return L.tileLayer(`https://{s}.basemaps.cartocdn.com/${jasny ? 'light_all' : 'dark_all'}/{z}/{x}/{y}{r}.png`, {
+      subdomains: 'abcd', maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    });
+  }
+
+  function stworzMarkerUzytkownika() {
+    const icon = L.divIcon({ className: 'me-pulse', html: '<i></i>', iconSize: [28, 28], iconAnchor: [14, 14] });
+    return L.marker([mojaPozycja.lat, mojaPozycja.lng], { icon, interactive: false, keyboard: false }).addTo(mapa);
+  }
+
   function przelaczMotyw() {
     document.body.classList.toggle('light-mode');
     const czyJasny = document.body.classList.contains('light-mode');
     localStorage.setItem('wb_motyw', czyJasny ? 'jasny' : 'ciemny');
+    const tc = document.querySelector('meta[name="theme-color"]');
+    if (tc) tc.setAttribute('content', czyJasny ? '#eceee7' : '#0a0c0f');
+    if (mapa && warstwaKafli) {
+      mapa.removeLayer(warstwaKafli);
+      warstwaKafli = stworzKafle().addTo(mapa);
+      warstwaKafli.bringToBack();
+    }
   }
 
   function aktualizujPrzyciskiDni() {
@@ -269,15 +508,14 @@
   function aktualizujGwiazdkeModal(idStr) {
     const btn = document.getElementById('btn-ulubiony-modal');
     if (!btn) return;
-    const czyUlubiony = pobierzUlubione().includes(String(idStr));
-    btn.innerText = czyUlubiony ? '⭐' : '☆';
+    btn.classList.toggle('on', pobierzUlubione().includes(String(idStr)));
   }
 
   function zmienMiasto(miasto) {
     aktywneMiasto = miasto;
     wszystkiePrzystanki = [];
     wszystkieLinie = [];
-    
+
     if (miasto === 'walbrzych') {
       mojaPozycja = { lat: 50.7714, lng: 16.2843 };
     } else if (miasto === 'wroclaw') {
@@ -294,6 +532,7 @@
     if (mapa) {
       mapa.remove();
       mapa = null;
+      warstwaKafli = null;
       userMarker = null;
       pojazdyLayer = null;
     }
@@ -336,25 +575,25 @@
   function uruchomGPS() {
     const statusEl = document.getElementById('status-gps');
     const banner = document.getElementById('gps-banner');
-    
+
     if (!navigator.geolocation) {
       if (statusEl) statusEl.innerText = 'Brak GPS w przeglądarce';
       return;
     }
-    if (statusEl) statusEl.innerText = 'Pobieranie pozycji...';
+    if (statusEl) statusEl.innerText = 'Szukam pozycji…';
 
     navigator.geolocation.getCurrentPosition(
       pos => {
         mojaPozycja = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        if (statusEl) statusEl.innerText = 'GPS aktywny ✓';
+        if (statusEl) statusEl.innerText = 'GPS aktywny';
         if (banner) banner.style.display = 'none';
-        
+
         if (mapa) {
           mapa.setView([mojaPozycja.lat, mojaPozycja.lng], 15);
           if (userMarker) {
             userMarker.setLatLng([mojaPozycja.lat, mojaPozycja.lng]);
           } else {
-            userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
+            userMarker = stworzMarkerUzytkownika();
           }
         }
 
@@ -364,8 +603,8 @@
       },
       err => {
         console.warn('Błąd GPS:', err);
-        if (statusEl) statusEl.innerText = 'Użyto centrum miasta';
-        
+        if (statusEl) statusEl.innerText = 'Centrum miasta';
+
         if (aktywneMiasto === 'walbrzych') {
           mojaPozycja = { lat: 50.7714, lng: 16.2843 };
         } else if (aktywneMiasto === 'wroclaw') {
@@ -397,14 +636,14 @@
           if (!isNaN(v.lat) && !isNaN(v.lng)) {
             const icon = L.divIcon({
               className: 'bus-marker',
-              html: v.linia,
+              html: esc(v.linia),
               iconSize: [38, 22],
               iconAnchor: [19, 11]
             });
-            const numer = v.numer ? `<br>Pojazd nr: <b>${v.numer}</b>` : '';
-            const kier = v.kierunek ? `<br>Kierunek: ${v.kierunek}` : '';
+            const numer = v.numer ? `<br>Pojazd nr: <b>${esc(v.numer)}</b>` : '';
+            const kier = v.kierunek ? `<br>Kierunek: ${esc(v.kierunek)}` : '';
             L.marker([v.lat, v.lng], { icon })
-              .bindPopup(`<b>Linia ${v.linia}</b>${kier}${numer}<br><span style="color:${opisOpoznienia(v.opoznienie).kolor}; font-weight:bold;">${opisOpoznienia(v.opoznienie).txt}</span>`)
+              .bindPopup(`<b>Linia ${esc(v.linia)}</b>${kier}${numer}<br><span style="color:${opisOpoznienia(v.opoznienie).kolor}; font-weight:bold;">${opisOpoznienia(v.opoznienie).txt}</span>`)
               .addTo(pojazdyLayer);
           }
         });
@@ -414,12 +653,12 @@
 
   function przelaczZakladke(zakladka) {
     aktualnyTrybPrzystankow = zakladka;
-    
-    const navMapping = { 
-      'start': 0, 'przystanki': 1, 'poblizu': 1, 'ulubione': 1, 'mapa': 2, 'linie': 3, 'ustawienia': 4 
+
+    const navMapping = {
+      'start': 0, 'przystanki': 1, 'poblizu': 1, 'ulubione': 1, 'mapa': 2, 'linie': 3, 'ustawienia': 4
     };
     const navIndex = navMapping[zakladka] !== undefined ? navMapping[zakladka] : 0;
-    
+
     document.querySelectorAll('.wb-nav-item').forEach((el, idx) => {
       el.classList.toggle('active', idx === navIndex);
     });
@@ -434,11 +673,11 @@
       setTimeout(() => {
         if (!mapa) {
           mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
-          userMarker = L.circleMarker([mojaPozycja.lat, mojaPozycja.lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(mapa);
+          warstwaKafli = stworzKafle().addTo(mapa);
+          userMarker = stworzMarkerUzytkownika();
           wszystkiePrzystanki.forEach(p => {
             if (!isNaN(p.lat) && !isNaN(p.lng)) {
-              L.circleMarker([p.lat, p.lng], { radius: 5, fillColor: '#0077b6', color: '#fff', weight: 1, fillOpacity: 1 })
+              L.circleMarker([p.lat, p.lng], { radius: 5, className: 'stop-dot' })
                 .on('click', () => otworzRozklad(p.id)).addTo(mapa);
             }
           });
@@ -472,13 +711,17 @@
     const ids = pobierzUlubione();
     zapiszUlubione(ids);
     if (ids.length === 0) {
-      box.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px; padding: 6px;">Brak ulubionych przystanków.</div>';
+      box.innerHTML = '<div class="empty">Brak ulubionych przystanków.<br>Otwórz rozkład i dotknij gwiazdki.</div>';
       return;
     }
     box.innerHTML = ids.map(id => {
       const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
       if (!p) return '';
-      return `<div class="wb-stop-card" onclick="otworzRozklad('${p.id}')"><div>⭐ ${p.nazwa}</div><div style="font-size:12px; color:#38bdf8;">Rozkład →</div></div>`;
+      return `<div class="stop" onclick="otworzRozklad('${esc(p.id)}')">
+        <div class="stop-glyph">${ikona('star')}</div>
+        <div class="stop-main"><div class="stop-name">${esc(p.nazwa)}</div><div class="stop-meta">ID ${esc(p.id)}</div></div>
+        ${ikona('chev', 'chev')}
+      </div>`;
     }).join('');
   }
 
@@ -506,9 +749,15 @@
 
     const szufladaLista = document.getElementById('szuflada-lista');
     if (szufladaLista) {
+      if (!lista.length) {
+        szufladaLista.innerHTML = '<div class="empty">Brak przystanków.</div>';
+        return;
+      }
       szufladaLista.innerHTML = lista.map(p => `
-        <div class="wb-stop-card" onclick="otworzRozklad('${p.id}')">
-          <div>🚏 <strong>${p.nazwa}</strong><div style="font-size:11px; color:var(--secondary-text);">ID: ${p.id} ${p.odlegloscKm !== undefined ? '• ' + p.odlegloscKm.toFixed(2) + ' km' : ''}</div></div>
+        <div class="stop" onclick="otworzRozklad('${esc(p.id)}')">
+          <div class="stop-glyph">${ikona('stop')}</div>
+          <div class="stop-main"><div class="stop-name">${esc(p.nazwa)}</div><div class="stop-meta">ID ${esc(p.id)}</div></div>
+          ${p.odlegloscKm !== undefined ? `<div class="dist">${p.odlegloscKm < 1 ? Math.round(p.odlegloscKm * 1000) + ' m' : p.odlegloscKm.toFixed(1) + ' km'}</div>` : ikona('chev', 'chev')}
         </div>
       `).join('');
     }
@@ -518,7 +767,7 @@
     const kontener = document.getElementById('linie-kontener');
     if (!kontener) return;
     if (!wszystkieLinie.length) {
-      kontener.innerHTML = '<div style="color: var(--secondary-text); font-size: 12px;">Brak linii.</div>';
+      kontener.innerHTML = '<div class="empty" style="grid-column:1/-1">Brak linii.</div>';
       return;
     }
 
@@ -538,7 +787,7 @@
     });
 
     kontener.innerHTML = posortowane.map(l => `
-      <div class="wb-line-box" onclick="pokazRozkladLinii('${l.id}', '${l.numer}')">${l.numer}</div>
+      <div class="wb-line-box" onclick="pokazRozkladLinii('${esc(l.id)}', '${esc(l.numer)}')">${esc(l.numer)}</div>
     `).join('');
   }
 
@@ -549,28 +798,29 @@
     document.getElementById('modal-nazwa').innerText = 'Linia ' + numerLinii;
     document.getElementById('modal-id').innerText = 'Przystanki na trasie';
     document.getElementById('modal-nadjezdza').style.display = 'none';
-    document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie...</div>';
+    document.getElementById('modal-odjazdy').innerHTML = '<div class="msg">Ładowanie…</div>';
     document.getElementById('modal-rozklad').style.display = 'flex';
 
     fetch(`/api/linia/` + encodeURIComponent(routeId) + `?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (!data.przystankiDlaLinii || !data.przystankiDlaLinii.length) {
-          document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak przystanków.</div>';
+          document.getElementById('modal-odjazdy').innerHTML = '<div class="msg">Brak przystanków.</div>';
           return;
         }
         document.getElementById('modal-odjazdy').innerHTML = data.przystankiDlaLinii.map(stopId => {
           const p = wszystkiePrzystanki.find(x => String(x.id) === String(stopId));
           return `
-            <div class="wb-stop-card" style="margin:0; padding:10px;" onclick="otworzRozklad('${stopId}')">
-              <div>🚏 <strong>${p ? p.nazwa : stopId}</strong></div>
-              <div style="font-size:12px; color:#38bdf8;">Rozkład →</div>
+            <div class="stop sm" onclick="otworzRozklad('${esc(stopId)}')">
+              <div class="stop-glyph">${ikona('stop')}</div>
+              <div class="stop-main"><div class="stop-name">${esc(p ? p.nazwa : stopId)}</div></div>
+              ${ikona('chev', 'chev')}
             </div>
           `;
         }).join('');
       })
       .catch(() => {
-        document.getElementById('modal-odjazdy').innerHTML = '<div style="color:#ef4444; font-size:12px;">Błąd pobierania trasy.</div>';
+        document.getElementById('modal-odjazdy').innerHTML = '<div class="msg err">Błąd pobierania trasy.</div>';
       });
   }
 
@@ -583,14 +833,14 @@
   function otworzRozklad(id) {
     aktualnyPrzystanekId = id;
     const p = wszystkiePrzystanki.find(x => String(x.id) === String(id));
-    document.getElementById('btn-ulubiony-modal').style.display = 'inline-block';
+    document.getElementById('btn-ulubiony-modal').style.display = 'grid';
     document.getElementById('modal-nazwa').innerText = p ? p.nazwa : 'Przystanek';
-    document.getElementById('modal-id').innerText = 'ID: ' + id;
+    document.getElementById('modal-id').innerText = 'ID ' + id;
     document.getElementById('modal-dni-filtr').style.display = 'flex';
     aktualizujGwiazdkeModal(id);
     aktualizujPrzyciskiDni();
     document.getElementById('modal-nadjezdza').style.display = 'none';
-    document.getElementById('modal-odjazdy').innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie rozkładu...</div>';
+    document.getElementById('modal-odjazdy').innerHTML = '<div class="msg">Ładowanie rozkładu…</div>';
     document.getElementById('modal-rozklad').style.display = 'flex';
 
     pobierzNadjezdzajace(id);
@@ -599,13 +849,13 @@
 
   function pobierzOdjazdyDlaPrzystanku(id) {
     const kontener = document.getElementById('modal-odjazdy');
-    kontener.innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Ładowanie...</div>';
+    kontener.innerHTML = '<div class="msg">Ładowanie…</div>';
 
     fetch(`/api/odjazdy/` + encodeURIComponent(id) + `?city=${aktywneMiasto}&date=${wybranyTypDnia}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (!data || data.length === 0) {
-          kontener.innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Brak nadchodzących odjazdów na ten dzień.</div>';
+          kontener.innerHTML = '<div class="msg">Brak nadchodzących odjazdów na ten dzień.</div>';
           return;
         }
 
@@ -615,30 +865,41 @@
           (grupyGodzin[g] = grupyGodzin[g] || []).push(o);
         });
 
-        // Lista linii z kierunkami u góry, a w tabeli: godzina | minuty (z numerem linii)
         const kierunki = new Map();
         data.forEach(o => { if (!kierunki.has(o.linia)) kierunki.set(o.linia, new Set()); if (o.kierunek) kierunki.get(o.linia).add(o.kierunek); });
         const legenda = Array.from(kierunki.entries())
           .sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'pl', { numeric: true }))
-          .map(([linia, kier]) => `<div style="font-size:13px; color:var(--secondary-text); margin:2px 0;"><b style="color:#fff; background:#0077b6; border-radius:6px; padding:1px 8px; font-size:16px; margin-right:4px;">${linia}</b> → ${Array.from(kier).slice(0, 3).join(' / ')}</div>`).join('');
+          .map(([linia, kier]) => `<div class="legend-row"><span class="badge">${esc(linia)}</span><span>→ ${esc(Array.from(kier).slice(0, 3).join(' / '))}</span></div>`).join('');
+
+        const dzisiaj = (wybranyTypDnia === wykryjDzisiejszyTypDnia());
+        const teraz = new Date();
+        const nowMin = teraz.getHours() * 60 + teraz.getMinutes();
+        const nowH = String(teraz.getHours()).padStart(2, '0');
 
         const wiersze = Object.keys(grupyGodzin).sort().map(godzina => {
-          const minuty = grupyGodzin[godzina].sort((a, b) => a.godzina.localeCompare(b.godzina)).map(o => `
-            <span title="Linia ${o.linia} → ${o.kierunek}" style="display:inline-flex; align-items:baseline; gap:3px; background:var(--header-bg); border:1px solid var(--border-color); border-radius:8px; padding:3px 7px; margin:2px;">
-              <span style="font-size:15px; color:#fff; background:#0077b6; border-radius:5px; padding:0 5px; font-weight:bold;">${o.linia}</span>
-              <span style="font-weight:bold; font-size:16px;">${o.godzina.substring(3, 5)}</span>
-            </span>`).join('');
+          const minuty = grupyGodzin[godzina].sort((a, b) => a.godzina.localeCompare(b.godzina)).map(o => {
+            const minOdjazdu = parseInt(o.godzina.substring(0, 2), 10) * 60 + parseInt(o.godzina.substring(3, 5), 10);
+            const minionyCzas = dzisiaj && !isNaN(minOdjazdu) && minOdjazdu < nowMin;
+            return `
+            <span class="chip${minionyCzas ? ' past' : ''}" title="Linia ${esc(o.linia)} → ${esc(o.kierunek)}">
+              <span class="badge sm">${esc(o.linia)}</span>
+              <span class="min">${esc(o.godzina.substring(3, 5))}</span>
+            </span>`;
+          }).join('');
           return `
-            <div style="display:flex; gap:10px; align-items:flex-start; border-bottom:1px solid var(--border-color); padding:6px 0;">
-              <div style="min-width:34px; font-weight:bold; font-size:18px; color:#38bdf8;">${godzina}</div>
-              <div style="display:flex; flex-wrap:wrap; flex:1;">${minuty}</div>
+            <div class="hour-row${dzisiaj && godzina === nowH ? ' now' : ''}">
+              <div class="hh">${esc(godzina)}</div>
+              <div class="mins">${minuty}</div>
             </div>`;
         }).join('');
 
-        kontener.innerHTML = `<div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:8px 10px; margin-bottom:6px;">${legenda}</div>` + wiersze;
+        kontener.innerHTML = `<div class="panel">${legenda}</div><div>${wiersze}</div>`;
+
+        const biezacy = kontener.querySelector('.hour-row.now');
+        if (biezacy) setTimeout(() => biezacy.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
       })
       .catch(() => {
-        kontener.innerHTML = '<div style="color:#ef4444; font-size:12px;">Błąd pobierania odjazdów.</div>';
+        kontener.innerHTML = '<div class="msg err">Błąd pobierania odjazdów.</div>';
       });
   }
 
@@ -646,11 +907,11 @@
   let wyroznionaWarstwa = null;
 
   function opisOpoznienia(sek) {
-    if (sek === null || sek === undefined) return { txt: 'brak danych o opóźnieniu', kolor: 'var(--secondary-text)' };
+    if (sek === null || sek === undefined) return { txt: 'brak danych o opóźnieniu', kolor: 'var(--muted)' };
     const min = Math.round(Math.abs(sek) / 60);
-    if (min < 1) return { txt: 'jedzie zgodnie z rozkładem', kolor: '#22c55e' };
-    if (sek > 0) return { txt: 'opóźnienie ' + min + ' min', kolor: '#ef4444' };
-    return { txt: 'przyspieszenie ' + min + ' min', kolor: '#38bdf8' };
+    if (min < 1) return { txt: 'jedzie zgodnie z rozkładem', kolor: 'var(--ok)' };
+    if (sek > 0) return { txt: 'opóźnienie ' + min + ' min', kolor: 'var(--danger)' };
+    return { txt: 'przyspieszenie ' + min + ' min', kolor: 'var(--info)' };
   }
 
   function pobierzNadjezdzajace(id) {
@@ -658,33 +919,33 @@
     if (!box) return;
     if (aktywneMiasto !== 'krakow') { box.style.display = 'none'; return; }
     box.style.display = 'block';
-    box.innerHTML = '<div style="color:var(--secondary-text); font-size:12px;">Szukam nadjeżdżających pojazdów...</div>';
+    box.innerHTML = '<div class="msg">Szukam nadjeżdżających pojazdów…</div>';
 
     fetch(`/api/nadjezdzajace/` + encodeURIComponent(id) + `?city=krakow&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(lista => {
         if (String(aktualnyPrzystanekId) !== String(id)) return;
         nadjezdzajace = Array.isArray(lista) ? lista : [];
-        let html = '<div style="font-weight:bold; font-size:13px; margin-bottom:6px;">🚌 Nadjeżdża (do 5 min)</div>';
+        let html = '<div class="arr-head"><span class="live-dot"></span>Nadjeżdża · do 5 min</div>';
         if (!nadjezdzajace.length) {
-          html += '<div style="color:var(--secondary-text); font-size:12px;">Brak pojazdów w ciągu 5 minut.</div>';
+          html += '<div class="msg" style="padding:0">Brak pojazdów w ciągu 5 minut.</div>';
         } else {
           html += nadjezdzajace.map((p, i) => {
             const o = opisOpoznienia(p.opoznienie);
             const mapaInfo = p.lat !== null ? 'Pokaż na mapie ›' : 'brak pozycji GPS';
             return `
-              <div onclick="pokazPojazdNaMapie(${i})" style="display:flex; align-items:center; gap:10px; background:var(--header-bg); border:1px solid var(--border-color); border-radius:10px; padding:8px 10px; margin-bottom:6px; cursor:pointer;">
-                <span style="background:#0077b6; color:#fff; font-weight:bold; font-size:20px; border-radius:8px; padding:2px 10px; min-width:48px; text-align:center;">${p.linia}</span>
-                <div style="flex:1; min-width:0;">
-                  <div style="font-size:12px; color:var(--secondary-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.kierunek || ''}</div>
-                  <div style="font-size:12px; font-weight:bold; color:${o.kolor};">${o.txt}</div>
-                  <div style="font-size:11px; color:#38bdf8;">${mapaInfo}</div>
+              <div class="arrival" onclick="pokazPojazdNaMapie(${i})">
+                <span class="badge lg">${esc(p.linia)}</span>
+                <div class="mid">
+                  <div class="dir">${esc(p.kierunek || '')}</div>
+                  <div class="delay" style="color:${o.kolor};">${o.txt}</div>
+                  <div class="onmap">${mapaInfo}</div>
                 </div>
-                <div style="font-weight:bold; font-size:16px;">${p.za < 1 ? 'teraz' : 'za ' + p.za + ' min'}</div>
+                <div class="eta">${p.za < 1 ? 'teraz' : p.za + ' min'}</div>
               </div>`;
           }).join('');
         }
-        box.innerHTML = '<div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:10px; margin-bottom:4px;">' + html + '</div>';
+        box.innerHTML = '<div class="panel">' + html + '</div>';
       })
       .catch(() => { box.style.display = 'none'; });
   }
@@ -702,13 +963,13 @@
       wyroznionaWarstwa = L.layerGroup().addTo(mapa);
 
       if (przystanek) {
-        L.circleMarker([przystanek.lat, przystanek.lng], { radius: 10, color: '#facc15', weight: 3, fillColor: '#facc15', fillOpacity: 0.4 })
-          .bindTooltip(przystanek.nazwa, { permanent: true, direction: 'top' }).addTo(wyroznionaWarstwa);
+        L.circleMarker([przystanek.lat, przystanek.lng], { radius: 10, color: '#ffb020', weight: 3, fillColor: '#ffb020', fillOpacity: 0.4 })
+          .bindTooltip(esc(przystanek.nazwa), { permanent: true, direction: 'top' }).addTo(wyroznionaWarstwa);
       }
       const o = opisOpoznienia(p.opoznienie);
-      const icon = L.divIcon({ className: 'bus-marker bus-marker-hl', html: p.linia, iconSize: [52, 28], iconAnchor: [26, 14] });
+      const icon = L.divIcon({ className: 'bus-marker bus-marker-hl', html: esc(p.linia), iconSize: [52, 28], iconAnchor: [26, 14] });
       const marker = L.marker([p.lat, p.lng], { icon, zIndexOffset: 1000 })
-        .bindPopup(`<b>Linia ${p.linia}</b>${p.kierunek ? '<br>Kierunek: ' + p.kierunek : ''}${p.numer ? '<br>Pojazd nr: <b>' + p.numer + '</b>' : ''}<br><span style="color:${o.kolor}; font-weight:bold;">${o.txt}</span><br>${p.za < 1 ? 'dojeżdża teraz' : 'na przystanku za ' + p.za + ' min'}`)
+        .bindPopup(`<b>Linia ${esc(p.linia)}</b>${p.kierunek ? '<br>Kierunek: ' + esc(p.kierunek) : ''}${p.numer ? '<br>Pojazd nr: <b>' + esc(p.numer) + '</b>' : ''}<br><span style="color:${o.kolor}; font-weight:bold;">${o.txt}</span><br>${p.za < 1 ? 'dojeżdża teraz' : 'na przystanku za ' + p.za + ' min'}`)
         .addTo(wyroznionaWarstwa);
       mapa.setView([p.lat, p.lng], 16);
       marker.openPopup();
@@ -734,8 +995,8 @@
   function pobierzWszystkieDane() {
     const licznik = document.getElementById('licznik-danych');
     if (licznik) {
-      licznik.style.display = 'inline';
-      licznik.innerText = 'Ładowanie danych GTFS...';
+      licznik.style.display = 'block';
+      licznik.innerText = 'ładowanie danych…';
     }
 
     Promise.all([
@@ -744,18 +1005,18 @@
     ]).then(([przystanki, linie]) => {
       wszystkiePrzystanki = Array.isArray(przystanki) ? przystanki : [];
       wszystkieLinie = Array.isArray(linie) ? linie : [];
-      
+
       if (licznik) {
-        licznik.innerText = `${wszystkiePrzystanki.length} przystanków, ${wszystkieLinie.length} linii`;
+        licznik.innerText = `${wszystkiePrzystanki.length} przyst. · ${wszystkieLinie.length} linii`;
       }
-      
+
       renderujUlubione();
       if (aktualnyTrybPrzystankow === 'przystanki' || aktualnyTrybPrzystankow === 'poblizu' || aktualnyTrybPrzystankow === 'ulubione') {
         renderujListePrzystankow(aktualnyTrybPrzystankow);
       }
     }).catch(err => {
       console.error('Błąd krytyczny ładowania danych:', err);
-      if (licznik) licznik.innerText = 'Błąd danych (tryb offline)';
+      if (licznik) licznik.innerText = 'błąd danych (offline)';
     });
   }
 
@@ -774,6 +1035,8 @@
 
   if (localStorage.getItem('wb_motyw') === 'jasny') {
     document.body.classList.add('light-mode');
+    const tc = document.querySelector('meta[name="theme-color"]');
+    if (tc) tc.setAttribute('content', '#eceee7');
   }
 
   const selectMiasta = document.getElementById('wybor-miasta');
@@ -781,6 +1044,8 @@
     selectMiasta.value = aktywneMiasto;
   }
 
+  tykZegar();
+  setInterval(tykZegar, 20000);
   sprawdzIwyswietlBanerGPS();
   pobierzWszystkieDane();
 

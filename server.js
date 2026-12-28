@@ -77,7 +77,8 @@ function zaladujGTFSDlaMiasta(city) {
   const nazwyPlikow = {
     walbrzych: 'gtfs.zip',
     wroclaw: 'wroclaw-gtfs.zip',
-    krakow: 'GTFS_KRK.zip'
+    krakow: 'GTFS_KRK.zip',
+    gzm: 'gzm-gtfs.zip'
   };
 
   const fileName = nazwyPlikow[city];
@@ -348,15 +349,29 @@ function dekodujTripUpdates(buffer) {
   }).filter(Boolean);
 }
 
-// MPK autobusy (A), tramwaje (T), Mobilis (M)
-const GRUPY_FEEDOW = ['A', 'T', 'M'];
+// Źródła GTFS-Realtime per miasto. 'pozycje' = VehiclePositions, 'aktualizacje' = TripUpdates.
+// Kraków: osobne feedy dla MPK autobusy (A), tramwaje (T) i Mobilis (M).
+// GZM: jeden feed na rodzaj danych. Adres bazowy można zmienić zmienną GZM_RT_BASE
+// (np. stary: http://gtfsrt.metropoliagzm.pl:1111/gtfsrt/gzm).
+const GZM_RT_BASE = (process.env.GZM_RT_BASE || 'https://gtfsrt.transportgzm.pl:5443/gtfsrt/gzm').replace(/\/+$/, '');
+const ZRODLA_RT = {
+  krakow: {
+    pozycje: ['A', 'T', 'M'].map(g => `https://gtfs.ztp.krakow.pl/VehiclePositions_${g}.pb`),
+    aktualizacje: ['A', 'T', 'M'].map(g => `https://gtfs.ztp.krakow.pl/TripUpdates_${g}.pb`)
+  },
+  gzm: {
+    pozycje: [`${GZM_RT_BASE}/vehiclePositions`],
+    aktualizacje: [`${GZM_RT_BASE}/tripUpdates`]
+  }
+};
 const cacheFeedow = {};
 
-async function pobierzFeed(nazwa, dekoduj) {
-  const c = cacheFeedow[nazwa];
+async function pobierzFeed(city, rodzaj, dekoduj) {
+  const klucz = `${city}:${rodzaj}`;
+  const c = cacheFeedow[klucz];
   if (c && Date.now() - c.t < 8000) return c.dane;
-  const wyniki = await Promise.all(GRUPY_FEEDOW.map(async g => {
-    const url = `https://gtfs.ztp.krakow.pl/${nazwa}_${g}.pb`;
+  const adresy = (ZRODLA_RT[city] && ZRODLA_RT[city][rodzaj]) || [];
+  const wyniki = await Promise.all(adresy.map(async url => {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -367,7 +382,7 @@ async function pobierzFeed(nazwa, dekoduj) {
     }
   }));
   const dane = wyniki.flat();
-  cacheFeedow[nazwa] = { t: Date.now(), dane };
+  cacheFeedow[klucz] = { t: Date.now(), dane };
   return dane;
 }
 
@@ -417,6 +432,12 @@ function zaladujOficjalne() {
   return oficjalneLadowanie;
 }
 
+// Oficjalny rozkład z osobnego źródła mamy tylko dla Krakowa; dla pozostałych miast feedy
+// na żywo muszą używać tych samych trip_id co plik ZIP w repozytorium.
+function oficjalneDla(city) {
+  return city === 'krakow' ? zaladujOficjalne() : Promise.resolve(null);
+}
+
 // Linia i kierunek dla pojazdu: rozkład z repozytorium, potem oficjalny, na końcu route_id z feedu
 function opisKursu(dane, of, p) {
   const kurs = znajdzKurs(dane, p.tripId);
@@ -453,19 +474,20 @@ function epochPlanowany(hhmm) {
 
 app.get('/api/pojazdy', async (req, res) => {
   const city = req.query.city || 'krakow';
-  if (city !== 'krakow') return res.json([]);
+  if (!ZRODLA_RT[city]) return res.json([]);
 
   const [pozycje, aktualizacje, of] = await Promise.all([
-    pobierzFeed('VehiclePositions', dekodujPojazdy),
-    pobierzFeed('TripUpdates', dekodujTripUpdates),
-    zaladujOficjalne()
+    pobierzFeed(city, 'pozycje', dekodujPojazdy),
+    pobierzFeed(city, 'aktualizacje', dekodujTripUpdates),
+    oficjalneDla(city)
   ]);
-  const dane = zaladujGTFSDlaMiasta('krakow');
+  const dane = zaladujGTFSDlaMiasta(city);
 
   // ?debug=1 pokazuje surowe dane z feedów (do diagnozy dopasowania)
   if (req.query.debug) {
     return res.json({
-      oficjalnyRozklad: { trasy: of.trasy.size, kursy: of.kursy.size, przystanki: of.przystanki.length },
+      oficjalnyRozklad: of ? { trasy: of.trasy.size, kursy: of.kursy.size, przystanki: of.przystanki.length } : null,
+      kursyZgodneZRozkladem: dane ? pozycje.filter(p => dane.tripMap.has(p.tripId)).length : 0,
       pojazdy: pozycje.length, probkaPojazdow: pozycje.slice(0, 3),
       aktualizacje: aktualizacje.length,
       probkaAktualizacji: aktualizacje.slice(0, 2).map(t => ({ ...t, stopy: Array.from(t.stopy).slice(0, 3) }))
@@ -482,15 +504,16 @@ app.get('/api/pojazdy', async (req, res) => {
 
 // Pojazdy, które dojadą na przystanek w ciągu 5 minut (z opóźnieniem lub przyspieszeniem)
 app.get('/api/nadjezdzajace/:stopId', async (req, res) => {
-  if ((req.query.city || 'krakow') !== 'krakow') return res.json([]);
+  const city = req.query.city || 'krakow';
+  if (!ZRODLA_RT[city]) return res.json([]);
   const stopId = String(req.params.stopId);
 
   const [pozycje, aktualizacje, of] = await Promise.all([
-    pobierzFeed('VehiclePositions', dekodujPojazdy),
-    pobierzFeed('TripUpdates', dekodujTripUpdates),
-    zaladujOficjalne()
+    pobierzFeed(city, 'pozycje', dekodujPojazdy),
+    pobierzFeed(city, 'aktualizacje', dekodujTripUpdates),
+    oficjalneDla(city)
   ]);
-  const dane = zaladujGTFSDlaMiasta('krakow');
+  const dane = zaladujGTFSDlaMiasta(city);
   const poKursie = new Map(pozycje.map(p => [p.tripId, p]));
   const idy = idPrzystankowFeedu(dane, of, stopId);
   const odjazdy = dane ? (dane.odjazdyPoPrzystanku.get(stopId) || []) : [];

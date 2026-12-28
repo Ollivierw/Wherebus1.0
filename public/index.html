@@ -449,10 +449,14 @@
     el.innerText = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
+  // Darmowy klucz: https://www.carto.com/basemaps/apikey/ (od 25.09.2026 kafelki CARTO wymagają klucza).
+  // Wklej go tutaj dokładnie tak, jak go dostałeś. Klucz jest publiczny w przeglądarce - ogranicz go w panelu CARTO do swojej domeny.
+  const CARTO_KEY = 'WKLEJ_TUTAJ_KLUCZ';
+
   function stworzKafle() {
     const jasny = document.body.classList.contains('light-mode');
-    return L.tileLayer(`https://{s}.basemaps.cartocdn.com/${jasny ? 'light_all' : 'dark_all'}/{z}/{x}/{y}{r}.png`, {
-      subdomains: 'abcd', maxZoom: 19,
+    return L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/${jasny ? 'light_all' : 'dark_all'}/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`, {
+      maxZoom: 19,
       attribution: '&copy; OpenStreetMap &copy; CARTO'
     });
   }

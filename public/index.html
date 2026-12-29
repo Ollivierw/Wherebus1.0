@@ -99,6 +99,7 @@
       -webkit-overflow-scrolling: touch; scrollbar-width: none;
     }
     .wb-screen::-webkit-scrollbar { display: none; }
+    .wb-screen > * { flex-shrink: 0; }
     #widok-start { display: flex; }
 
     .hero { display: flex; justify-content: space-between; align-items: flex-end; padding: 6px 2px 0; }
@@ -185,8 +186,10 @@
     /* ---------- settings ---------- */
     .set-row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; }
     .set-row .tile-label { font-size: 14.5px; }
-    .credits { font-size: 12px; line-height: 1.5; color: var(--muted); }
-    .credits p { margin: 0 0 8px; }
+    .credits { font-size: 12px; line-height: 1.5; color: var(--muted); display: flex; flex-direction: column; gap: 10px; }
+    .credit-row { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .credit-city { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; color: var(--text); }
+    .credit-note { margin: 0; font-size: 11px; opacity: .85; }
     .credits a { color: var(--accent-text); }
     .about { margin-top: auto; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .14em; padding: 10px; }
 
@@ -383,9 +386,14 @@
     </button>
     <div class="section-label">Źródła danych</div>
     <div class="credits">
-      <p><b>Warszawa:</b> rozkłady ZTM Warszawa, Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) i współtwórcy OpenStreetMap. Pozycje pojazdów: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</p>
-      <p><b>Metropolia GZM:</b> Górnośląsko-Zagłębiowska Metropolia, licencja CC BY.</p>
-      <p><b>Kraków:</b> ZTP Kraków. <b>Mapa:</b> &copy; OpenStreetMap, CARTO.</p>
+      <div class="credit-row"><span class="credit-city mono">WAŁBRZYCH</span><span>Rozkład jazdy: MZUK Wałbrzych, plik GTFS przygotowany przez R&amp;G PLUS Sp. z o.o.</span></div>
+      <div class="credit-row"><span class="credit-city mono">WROCŁAW</span><span>Rozkład jazdy: MPK Wrocław / Urząd Miejski Wrocławia.</span></div>
+      <div class="credit-row"><span class="credit-city mono">KRAKÓW</span><span>Rozkład jazdy: ZTP Kraków (plik przygotowany przez kiedyPrzyjedzie.pl). Pozycje pojazdów i opóźnienia na żywo: ZTP Kraków.</span></div>
+      <div class="credit-row"><span class="credit-city mono">GZM</span><span>Zarząd Transportu Metropolitalnego, Górnośląsko-Zagłębiowska Metropolia (<a href="https://otwartedane.metropoliagzm.pl" target="_blank" rel="noopener">otwartedane.metropoliagzm.pl</a>), licencja CC BY. Dane na żywo: transportgzm.pl.</span></div>
+      <div class="credit-row"><span class="credit-city mono">WARSZAWA</span><span>Rozkład jazdy: ZTM Warszawa, opracowanie Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) oraz współtwórcy OpenStreetMap. Pozycje pojazdów na żywo: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</span></div>
+      <div class="credit-row"><span class="credit-city mono">MAPA</span><span>&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">współtwórcy OpenStreetMap</a> (ODbL), kafelki &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, biblioteka <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</span></div>
+      <p class="credit-note">WhereBus jest aplikacją nieoficjalną i nie jest powiązany z żadnym z przewoźników ani organizatorów transportu. Rozkłady i pozycje pojazdów mogą się różnić od rzeczywistości. Wszystkie nazwy i znaki należą do ich właścicieli.</p>
+      <p class="credit-note">&copy; 2026 WhereBus</p>
     </div>
     <div class="about mono">WHEREBUS 1.0</div>
   </div>

@@ -1019,29 +1019,39 @@
 
   function pobierzWszystkieDane() {
     const licznik = document.getElementById('licznik-danych');
+    const miasto = aktywneMiasto;
     if (licznik) {
       licznik.style.display = 'block';
       licznik.innerText = 'ładowanie danych…';
     }
 
+    // null = serwer nie odpowiedział (np. padł przy wczytywaniu dużego rozkładu)
+    const pobierz = url => fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null).catch(() => null);
+
     Promise.all([
-      fetch(`/api/przystanki?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' }).then(res => res.json()).catch(() => []),
-      fetch(`/api/linie?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' }).then(res => res.json()).catch(() => [])
-    ]).then(([przystanki, linie]) => {
+      pobierz(`/api/przystanki?city=${miasto}`),
+      pobierz(`/api/linie?city=${miasto}`)
+    ]).then(async ([przystanki, linie]) => {
+      if (miasto !== aktywneMiasto) return; // użytkownik zdążył zmienić miasto
       wszystkiePrzystanki = Array.isArray(przystanki) ? przystanki : [];
       wszystkieLinie = Array.isArray(linie) ? linie : [];
 
       if (licznik) {
-        licznik.innerText = `${wszystkiePrzystanki.length} przyst. · ${wszystkieLinie.length} linii`;
+        if (wszystkiePrzystanki.length) {
+          licznik.innerText = `${wszystkiePrzystanki.length} przyst. · ${wszystkieLinie.length} linii`;
+        } else if (przystanki === null) {
+          licznik.innerText = 'serwer nie odpowiada (za mało pamięci?)';
+        } else {
+          const st = await pobierz(`/api/status?city=${miasto}`);
+          licznik.innerText = st && st.blad ? 'brak rozkładu: ' + st.blad : 'brak rozkładu dla tego miasta';
+        }
       }
 
       renderujUlubione();
       if (aktualnyTrybPrzystankow === 'przystanki' || aktualnyTrybPrzystankow === 'poblizu' || aktualnyTrybPrzystankow === 'ulubione') {
         renderujListePrzystankow(aktualnyTrybPrzystankow);
       }
-    }).catch(err => {
-      console.error('Błąd krytyczny ładowania danych:', err);
-      if (licznik) licznik.innerText = 'błąd danych (offline)';
     });
   }
 

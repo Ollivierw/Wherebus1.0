@@ -1,6 +1,9 @@
 const express = require('express');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const AdmZip = require('adm-zip');
 
 const app = express();
@@ -69,27 +72,80 @@ function parseCsvRobust(content) {
   return result;
 }
 
+// Duże rozkłady (np. Warszawa) nie muszą leżeć w repozytorium: gdy w repo nie ma pliku ZIP miasta,
+// a znamy jego adres, serwer pobiera go sam i odświeża raz na dobę.
+// Adresy można nadpisać zmiennymi środowiskowymi (np. GZM_ZIP_URL dla Metropolii GZM).
+const ZRODLA_ZIP = {
+  warszawa: process.env.WARSZAWA_ZIP_URL || 'https://mkuran.pl/gtfs/warsaw.zip',
+  ...(process.env.GZM_ZIP_URL ? { gzm: process.env.GZM_ZIP_URL } : {})
+};
+const KATALOG_CACHE = process.env.GTFS_CACHE_DIR || path.join(os.tmpdir(), 'wherebus-gtfs');
+const ODSWIEZANIE_ZIP_MS = 24 * 3600 * 1000;
+const pobieranieZip = new Map();
+
+function sciezkaCache(city) { return path.join(KATALOG_CACHE, `${city}.zip`); }
+
+function plikZRepo(city, fileName) {
+  const kandydaci = [path.join(__dirname, fileName), path.join(__dirname, 'Data', city, fileName)];
+  return kandydaci.find(p => fs.existsSync(p)) || null;
+}
+
+async function zapewnijZip(city) {
+  const url = ZRODLA_ZIP[city];
+  const nazwa = NAZWY_PLIKOW[city];
+  if (!url || (nazwa && plikZRepo(city, nazwa))) return;
+  const cel = sciezkaCache(city);
+  const swiezy = fs.existsSync(cel) && Date.now() - fs.statSync(cel).mtimeMs < ODSWIEZANIE_ZIP_MS;
+  if (swiezy) return;
+  if (pobieranieZip.has(city)) return pobieranieZip.get(city);
+
+  const zadanie = (async () => {
+    try {
+      fs.mkdirSync(KATALOG_CACHE, { recursive: true });
+      console.log(`[GTFS] Pobieram rozkład dla ${city}: ${url}`);
+      const response = await fetch(url, { signal: AbortSignal.timeout(180000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const tmp = cel + '.tmp';
+      await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmp));
+      fs.renameSync(tmp, cel);
+      if (nazwaAktualnegoMiasta === city) { aktualneMiastoCache = null; nazwaAktualnegoMiasta = null; }
+      console.log(`[GTFS] Pobrano ${city} (${Math.round(fs.statSync(cel).size / 1048576)} MB).`);
+    } catch (err) {
+      console.warn(`[GTFS] Nie pobrano ${url}: ${err.message}` + (fs.existsSync(cel) ? ' (używam starszej kopii)' : ''));
+    } finally {
+      pobieranieZip.delete(city);
+    }
+  })();
+  pobieranieZip.set(city, zadanie);
+  return zadanie;
+}
+
+// Zanim zapytanie do /api trafi do obsługi, upewniamy się, że rozkład miasta jest na dysku
+app.use('/api', async (req, res, next) => {
+  try { await zapewnijZip(req.query.city || 'walbrzych'); } catch (e) { console.warn('[GTFS]', e.message); }
+  next();
+});
+
+const NAZWY_PLIKOW = {
+  walbrzych: 'gtfs.zip',
+  wroclaw: 'wroclaw-gtfs.zip',
+  krakow: 'GTFS_KRK.zip',
+  gzm: 'gzm-gtfs.zip',
+  warszawa: 'warszawa-gtfs.zip'
+};
+
 function zaladujGTFSDlaMiasta(city) {
   if (nazwaAktualnegoMiasta === city && aktualneMiastoCache) {
     return aktualneMiastoCache;
   }
 
-  const nazwyPlikow = {
-    walbrzych: 'gtfs.zip',
-    wroclaw: 'wroclaw-gtfs.zip',
-    krakow: 'GTFS_KRK.zip',
-    gzm: 'gzm-gtfs.zip'
-  };
-
-  const fileName = nazwyPlikow[city];
+  const fileName = NAZWY_PLIKOW[city];
   if (!fileName) return null;
 
-  let zipPath = path.join(__dirname, fileName);
-  if (!fs.existsSync(zipPath)) {
-    zipPath = path.join(__dirname, 'Data', city, fileName);
-  }
+  let zipPath = plikZRepo(city, fileName);
+  if (!zipPath && fs.existsSync(sciezkaCache(city))) zipPath = sciezkaCache(city);
 
-  if (!fs.existsSync(zipPath)) {
+  if (!zipPath) {
     console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano: ${fileName})`);
     return null;
   }
@@ -362,6 +418,11 @@ const ZRODLA_RT = {
   gzm: {
     pozycje: [`${GZM_RT_BASE}/vehiclePositions`],
     aktualizacje: [`${GZM_RT_BASE}/tripUpdates`]
+  },
+  // Warszawa: tylko pozycje pojazdów (bez opóźnień), feed prowadzi mkuran.pl na danych m.st. Warszawy
+  warszawa: {
+    pozycje: [process.env.WARSZAWA_RT_POZYCJE || 'https://mkuran.pl/gtfs/warsaw/vehicles.pb'],
+    aktualizacje: []
   }
 };
 const cacheFeedow = {};

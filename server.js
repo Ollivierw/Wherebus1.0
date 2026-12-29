@@ -461,6 +461,26 @@ function polaProto(buf) {
   return pola;
 }
 
+// Diagnostyka: rozbija dowolną wiadomość protobuf na drzewo (napisy, floaty, zagnieżdżone pola)
+function opisBajtow(b, glebokosc) {
+  if (!b.length) return '';
+  const t = b.toString('utf8');
+  if (!t.includes('\ufffd') && /^[\x20-\x7e\u00a0-\uffff]+$/.test(t)) return t;
+  if (b.length === 4) return { float: b.readFloatLE(0) };
+  if (glebokosc < 4) { const n = drzewoProto(b, glebokosc + 1); if (n) return n; }
+  return 'hex:' + b.toString('hex').slice(0, 32);
+}
+function drzewoProto(buf, glebokosc = 0) {
+  try {
+    const pola = polaProto(buf), wynik = {};
+    if (!Object.keys(pola).length) return null;
+    for (const [nr, wartosci] of Object.entries(pola)) {
+      wynik[nr] = wartosci.map(v => typeof v === 'number' ? v : opisBajtow(v, glebokosc));
+    }
+    return wynik;
+  } catch (e) { return null; }
+}
+
 function dekodujPojazdy(buffer) {
   return (polaProto(buffer)[2] || []).map(surowy => {
     const e = polaProto(surowy);
@@ -646,6 +666,19 @@ app.get('/api/pojazdy', async (req, res) => {
     oficjalneDla(city)
   ]);
   const dane = await zaladujGTFSDlaMiasta(city);
+
+  // ?debug=raw pokazuje surową zawartość pierwszych pojazdów z feedu (numery pól protobuf)
+  if (req.query.debug === 'raw') {
+    const url = ZRODLA_RT[city].pozycje[0];
+    try {
+      const odp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const buf = Buffer.from(await odp.arrayBuffer());
+      const encje = polaProto(buf)[2] || [];
+      return res.json({ url, status: odp.status, bajtow: buf.length, encji: encje.length, probka: encje.slice(0, 3).map(e => drzewoProto(e)) });
+    } catch (err) {
+      return res.json({ url, blad: err.message });
+    }
+  }
 
   // ?debug=1 pokazuje surowe dane z feedów (do diagnozy dopasowania)
   if (req.query.debug) {

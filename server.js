@@ -4,6 +4,8 @@ const os = require('os');
 const path = require('path');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
+const zlib = require('zlib');
+const { StringDecoder } = require('string_decoder');
 const AdmZip = require('adm-zip');
 
 const app = express();
@@ -134,7 +136,85 @@ const NAZWY_PLIKOW = {
   warszawa: 'warszawa-gtfs.zip'
 };
 
+// Ostatni błąd wczytywania per miasto (pokazywany w /api/status i w aplikacji)
+const bledyMiast = {};
+const ladowanieMiast = new Map();
+
+// Odczyt wpisu ZIP jako strumienia (bez ładowania całego, rozpakowanego pliku do pamięci).
+// Własny odczyt spisu ZIP, bo stop_times.txt dla dużych miast ma setki MB.
+function otworzWpisZip(zipPath, nazwaPliku) {
+  const fd = fs.openSync(zipPath, 'r');
+  try {
+    const rozmiar = fs.fstatSync(fd).size;
+    const ogon = Buffer.alloc(Math.min(rozmiar, 65557));
+    fs.readSync(fd, ogon, 0, ogon.length, rozmiar - ogon.length);
+    let e = ogon.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    if (e < 0) throw new Error('Uszkodzony plik ZIP (brak spisu treści)');
+    let liczba = ogon.readUInt16LE(e + 10);
+    let spisRozmiar = ogon.readUInt32LE(e + 12);
+    let spisOffset = ogon.readUInt32LE(e + 16);
+    if (liczba === 0xffff || spisOffset === 0xffffffff) throw new Error('ZIP64 nieobsługiwany w trybie strumieniowym');
+    const spis = Buffer.alloc(spisRozmiar);
+    fs.readSync(fd, spis, 0, spisRozmiar, spisOffset);
+    let p = 0;
+    while (p + 46 <= spis.length && spis.readUInt32LE(p) === 0x02014b50) {
+      const metoda = spis.readUInt16LE(p + 10);
+      const skompresowany = spis.readUInt32LE(p + 20);
+      const dlNazwy = spis.readUInt16LE(p + 28), dlExtra = spis.readUInt16LE(p + 30), dlKomentarz = spis.readUInt16LE(p + 32);
+      const offsetLokalny = spis.readUInt32LE(p + 42);
+      const nazwa = spis.toString('utf8', p + 46, p + 46 + dlNazwy);
+      if (nazwa.toLowerCase().split('/').pop() === nazwaPliku) {
+        const lh = Buffer.alloc(30);
+        fs.readSync(fd, lh, 0, 30, offsetLokalny);
+        if (lh.readUInt32LE(0) !== 0x04034b50) throw new Error('Uszkodzony nagłówek pliku w ZIP');
+        const start = offsetLokalny + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28);
+        const surowy = fs.createReadStream(zipPath, { start, end: start + skompresowany - 1 });
+        return metoda === 8 ? surowy.pipe(zlib.createInflateRaw()) : surowy;
+      }
+      p += 46 + dlNazwy + dlExtra + dlKomentarz;
+    }
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+async function forEachCsvRowStream(strumien, callback) {
+  if (!strumien) return;
+  const dekoder = new StringDecoder('utf8');
+  let reszta = '', kolumny = null, pola = null, pierwszy = true;
+  const get = (nazwa) => (pola[kolumny.get(nazwa)] || '').trim();
+  const linia = (tekst) => {
+    if (!tekst) return;
+    pola = podzielLinie(tekst);
+    if (!kolumny) kolumny = new Map(pola.map((n, i) => [n.trim(), i]));
+    else callback(get);
+  };
+  for await (const chunk of strumien) {
+    let tekst = reszta + dekoder.write(chunk);
+    if (pierwszy) { tekst = tekst.replace(/^\uFEFF/, ''); pierwszy = false; }
+    let start = 0, koniec;
+    while ((koniec = tekst.indexOf('\n', start)) !== -1) {
+      linia(tekst.slice(start, koniec).replace(/\r$/, ''));
+      start = koniec + 1;
+    }
+    reszta = tekst.slice(start);
+  }
+  linia((reszta + dekoder.end()).replace(/\r$/, ''));
+}
+
+// Wczytanie rozkładu miasta (asynchroniczne, jedno wczytywanie naraz per miasto)
 function zaladujGTFSDlaMiasta(city) {
+  if (nazwaAktualnegoMiasta === city && aktualneMiastoCache) return Promise.resolve(aktualneMiastoCache);
+  if (ladowanieMiast.has(city)) return ladowanieMiast.get(city);
+  const zadanie = zaladujGTFSDlaMiastaSync(city)
+    .catch(err => { bledyMiast[city] = String(err && err.message || err); console.error(`[GTFS] Błąd krytyczny przy ładowaniu ${city}:`, err); return null; })
+    .finally(() => ladowanieMiast.delete(city));
+  ladowanieMiast.set(city, zadanie);
+  return zadanie;
+}
+
+async function zaladujGTFSDlaMiastaSync(city) {
   if (nazwaAktualnegoMiasta === city && aktualneMiastoCache) {
     return aktualneMiastoCache;
   }
@@ -146,11 +226,14 @@ function zaladujGTFSDlaMiasta(city) {
   if (!zipPath && fs.existsSync(sciezkaCache(city))) zipPath = sciezkaCache(city);
 
   if (!zipPath) {
+    bledyMiast[city] = ZRODLA_ZIP[city]
+      ? `Rozkład nie został pobrany z ${ZRODLA_ZIP[city]} (sprawdź logi serwera)`
+      : `Brak pliku ${fileName} w repozytorium`;
     console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano: ${fileName})`);
     return null;
   }
 
-  try {
+  {
     console.log(`[GTFS] Ładowanie danych dla: ${city} z pliku ${fileName}...`);
     const zip = new AdmZip(zipPath);
     const zipEntries = zip.getEntries();
@@ -191,7 +274,8 @@ function zaladujGTFSDlaMiasta(city) {
     const przystankiPoLinii = new Map();
 
     // stop_times.txt bywa ogromny (Kraków ~99 MB), więc czytamy go linia po linii
-    forEachCsvRow(findEntry('stop_times.txt'), (get) => {
+    const godzinyCache = new Map(); // te same napisy HH:MM współdzielone przez miliony wierszy
+    await forEachCsvRowStream(otworzWpisZip(zipPath, 'stop_times.txt'), (get) => {
       const trip = tripMap.get(get('trip_id'));
       if (!trip) return;
       const stopId = get('stop_id');
@@ -202,7 +286,9 @@ function zaladujGTFSDlaMiasta(city) {
       const czas = get('departure_time') || get('arrival_time');
       if (!czas) return;
       const [h, m] = czas.split(':');
-      const godzina = String(Number(h) % 24).padStart(2, '0') + ':' + m;
+      const kluczGodziny = h + ':' + m;
+      let godzina = godzinyCache.get(kluczGodziny);
+      if (!godzina) { godzina = String(Number(h) % 24).padStart(2, '0') + ':' + m; godzinyCache.set(kluczGodziny, godzina); }
       if (!odjazdyPoPrzystanku.has(stopId)) odjazdyPoPrzystanku.set(stopId, []);
       odjazdyPoPrzystanku.get(stopId).push({ trip, godzina });
     });
@@ -218,11 +304,9 @@ function zaladujGTFSDlaMiasta(city) {
     };
     nazwaAktualnegoMiasta = city;
 
-    console.log(`[GTFS] Załadowano pomyślnie ${city}: ${przystanki.length} przystanków, ${linie.length} linii.`);
+    delete bledyMiast[city];
+    console.log(`[GTFS] Załadowano pomyślnie ${city}: ${przystanki.length} przystanków, ${linie.length} linii (RAM: ${Math.round(process.memoryUsage().rss / 1048576)} MB).`);
     return aktualneMiastoCache;
-  } catch (err) {
-    console.error(`[GTFS] Błąd krytyczny przy ładowaniu ${city}:`, err);
-    return null;
   }
 }
 
@@ -282,23 +366,42 @@ function aktywneSerwisy(dane, data) {
   return aktywne;
 }
 
-app.get('/api/przystanki', (req, res) => {
+app.get('/api/status', async (req, res) => {
   const city = req.query.city || 'walbrzych';
-  const dane = zaladujGTFSDlaMiasta(city);
+  const nazwa = NAZWY_PLIKOW[city];
+  const plik = nazwa ? (plikZRepo(city, nazwa) || (fs.existsSync(sciezkaCache(city)) ? sciezkaCache(city) : null)) : null;
+  const dane = await zaladujGTFSDlaMiasta(city);
+  res.json({
+    miasto: city,
+    znaneMiasto: !!nazwa,
+    plik: plik ? path.basename(plik) : null,
+    rozmiarMB: plik ? Math.round(fs.statSync(plik).size / 1048576) : null,
+    zrodloZip: ZRODLA_ZIP[city] || null,
+    zaladowane: !!dane,
+    przystanki: dane ? dane.przystanki.length : 0,
+    linie: dane ? dane.linie.length : 0,
+    blad: bledyMiast[city] || null,
+    ramMB: Math.round(process.memoryUsage().rss / 1048576)
+  });
+});
+
+app.get('/api/przystanki', async (req, res) => {
+  const city = req.query.city || 'walbrzych';
+  const dane = await zaladujGTFSDlaMiasta(city);
   if (!dane) return res.json([]);
   res.json(dane.przystanki);
 });
 
-app.get('/api/linie', (req, res) => {
+app.get('/api/linie', async (req, res) => {
   const city = req.query.city || 'walbrzych';
-  const dane = zaladujGTFSDlaMiasta(city);
+  const dane = await zaladujGTFSDlaMiasta(city);
   if (!dane) return res.json([]);
   res.json(dane.linie);
 });
 
-app.get('/api/linia/:routeId', (req, res) => {
+app.get('/api/linia/:routeId', async (req, res) => {
   const city = req.query.city || 'walbrzych';
-  const dane = zaladujGTFSDlaMiasta(city);
+  const dane = await zaladujGTFSDlaMiasta(city);
   if (!dane) return res.json({ przystankiDlaLinii: [] });
 
   // ta sama linia może mieć kilka route_id (np. różne wersje rozkładu)
@@ -310,10 +413,10 @@ app.get('/api/linia/:routeId', (req, res) => {
   res.json({ przystankiDlaLinii: Array.from(set) });
 });
 
-app.get('/api/odjazdy/:stopId', (req, res) => {
+app.get('/api/odjazdy/:stopId', async (req, res) => {
   const city = req.query.city || 'walbrzych';
   const dateType = req.query.date || 'roboczy';
-  const dane = zaladujGTFSDlaMiasta(city);
+  const dane = await zaladujGTFSDlaMiasta(city);
   if (!dane) return res.json([]);
 
   const aktywne = aktywneSerwisy(dane, dataDlaTypu(dateType));
@@ -542,7 +645,7 @@ app.get('/api/pojazdy', async (req, res) => {
     pobierzFeed(city, 'aktualizacje', dekodujTripUpdates),
     oficjalneDla(city)
   ]);
-  const dane = zaladujGTFSDlaMiasta(city);
+  const dane = await zaladujGTFSDlaMiasta(city);
 
   // ?debug=1 pokazuje surowe dane z feedów (do diagnozy dopasowania)
   if (req.query.debug) {
@@ -574,7 +677,7 @@ app.get('/api/nadjezdzajace/:stopId', async (req, res) => {
     pobierzFeed(city, 'aktualizacje', dekodujTripUpdates),
     oficjalneDla(city)
   ]);
-  const dane = zaladujGTFSDlaMiasta(city);
+  const dane = await zaladujGTFSDlaMiasta(city);
   const poKursie = new Map(pozycje.map(p => [p.tripId, p]));
   const idy = idPrzystankowFeedu(dane, of, stopId);
   const odjazdy = dane ? (dane.odjazdyPoPrzystanku.get(stopId) || []) : [];

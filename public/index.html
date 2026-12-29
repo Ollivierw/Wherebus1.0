@@ -185,6 +185,9 @@
     /* ---------- settings ---------- */
     .set-row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; }
     .set-row .tile-label { font-size: 14.5px; }
+    .credits { font-size: 12px; line-height: 1.5; color: var(--muted); }
+    .credits p { margin: 0 0 8px; }
+    .credits a { color: var(--accent-text); }
     .about { margin-top: auto; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .14em; padding: 10px; }
 
     /* ---------- dock ---------- */
@@ -311,6 +314,7 @@
         <option value="wroclaw">Wrocław</option>
         <option value="krakow">Kraków</option>
         <option value="gzm">Metropolia GZM</option>
+        <option value="warszawa">Warszawa</option>
       </select>
       <svg class="ic"><use href="#i-down"/></svg>
     </div>
@@ -377,6 +381,12 @@
     <button class="wb-tile wide set-row" onclick="wymusOdswiezenieCache()">
       <div class="tile-ic"><svg class="ic"><use href="#i-refresh"/></svg></div><div class="tile-label">Wymuś świeże dane</div><svg class="ic" style="color:var(--muted)"><use href="#i-chev"/></svg>
     </button>
+    <div class="section-label">Źródła danych</div>
+    <div class="credits">
+      <p><b>Warszawa:</b> rozkłady ZTM Warszawa, Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) i współtwórcy OpenStreetMap. Pozycje pojazdów: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</p>
+      <p><b>Metropolia GZM:</b> Górnośląsko-Zagłębiowska Metropolia, licencja CC BY.</p>
+      <p><b>Kraków:</b> ZTP Kraków. <b>Mapa:</b> &copy; OpenStreetMap, CARTO.</p>
+    </div>
     <div class="about mono">WHEREBUS 1.0</div>
   </div>
 
@@ -420,13 +430,16 @@
   let wszystkieLinie = [];
   let aktywneMiasto = 'walbrzych';
   // Miasta z danymi na żywo (GTFS-Realtime) - muszą mieć źródło w ZRODLA_RT w server.js
-  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm']);
+  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm', 'warszawa']);
+  // Tylko tu feed ma opóźnienia (TripUpdates), więc działa „Nadjeżdża · do 5 min”
+  const MIASTA_Z_NADJAZDAMI = new Set(['krakow', 'gzm']);
 
   const CENTRA_MIAST = {
     walbrzych: { lat: 50.7714, lng: 16.2843 },
     wroclaw: { lat: 51.1079, lng: 17.0385 },
     krakow: { lat: 50.0647, lng: 19.9450 },
-    gzm: { lat: 50.2649, lng: 19.0238 } // Katowice
+    gzm: { lat: 50.2649, lng: 19.0238 }, // Katowice
+    warszawa: { lat: 52.2297, lng: 21.0122 }
   };
   let mojaPozycja = { ...CENTRA_MIAST.walbrzych };
   let mapa = null;
@@ -544,6 +557,7 @@
       userMarker = null;
       pojazdyLayer = null;
     }
+    ostatniePojazdy = [];
     pobierzWszystkieDane();
   }
 
@@ -623,32 +637,40 @@
     );
   }
 
+  let ostatniePojazdy = [];
+
+  // Rysuje tylko pojazdy w widocznym obszarze mapy (w Warszawie jeździ ich ponad tysiąc)
+  function renderujPojazdy() {
+    if (!mapa) return;
+    if (!pojazdyLayer) pojazdyLayer = L.layerGroup().addTo(mapa);
+    pojazdyLayer.clearLayers();
+    const obszar = mapa.getBounds().pad(0.25);
+
+    ostatniePojazdy.forEach(v => {
+      if (isNaN(v.lat) || isNaN(v.lng) || !obszar.contains([v.lat, v.lng])) return;
+      const icon = L.divIcon({
+        className: 'bus-marker',
+        html: esc(v.linia),
+        iconSize: [38, 22],
+        iconAnchor: [19, 11]
+      });
+      const numer = v.numer ? `<br>Pojazd nr: <b>${esc(v.numer)}</b>` : '';
+      const kier = v.kierunek ? `<br>Kierunek: ${esc(v.kierunek)}` : '';
+      const o = opisOpoznienia(v.opoznienie);
+      L.marker([v.lat, v.lng], { icon })
+        .bindPopup(`<b>Linia ${esc(v.linia)}</b>${kier}${numer}<br><span style="color:${o.kolor}; font-weight:bold;">${o.txt}</span>`)
+        .addTo(pojazdyLayer);
+    });
+  }
+
   function odswiezPojazdyNaMapie() {
     if (!mapa || !MIASTA_NA_ZYWO.has(aktywneMiasto)) return;
 
     fetch(`/api/pojazdy?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(pojazdy => {
-        if (!pojazdyLayer) {
-          pojazdyLayer = L.layerGroup().addTo(mapa);
-        }
-        pojazdyLayer.clearLayers();
-
-        pojazdy.forEach(v => {
-          if (!isNaN(v.lat) && !isNaN(v.lng)) {
-            const icon = L.divIcon({
-              className: 'bus-marker',
-              html: esc(v.linia),
-              iconSize: [38, 22],
-              iconAnchor: [19, 11]
-            });
-            const numer = v.numer ? `<br>Pojazd nr: <b>${esc(v.numer)}</b>` : '';
-            const kier = v.kierunek ? `<br>Kierunek: ${esc(v.kierunek)}` : '';
-            L.marker([v.lat, v.lng], { icon })
-              .bindPopup(`<b>Linia ${esc(v.linia)}</b>${kier}${numer}<br><span style="color:${opisOpoznienia(v.opoznienie).kolor}; font-weight:bold;">${opisOpoznienia(v.opoznienie).txt}</span>`)
-              .addTo(pojazdyLayer);
-          }
-        });
+        ostatniePojazdy = Array.isArray(pojazdy) ? pojazdy : [];
+        renderujPojazdy();
       })
       .catch(err => console.warn('Błąd ładowania pojazdów live:', err));
   }
@@ -676,6 +698,7 @@
         if (!mapa) {
           mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
           warstwaKafli = stworzKafle().addTo(mapa);
+          mapa.on('moveend', renderujPojazdy);
           userMarker = stworzMarkerUzytkownika();
           wszystkiePrzystanki.forEach(p => {
             if (!isNaN(p.lat) && !isNaN(p.lng)) {
@@ -919,7 +942,7 @@
   function pobierzNadjezdzajace(id) {
     const box = document.getElementById('modal-nadjezdza');
     if (!box) return;
-    if (!MIASTA_NA_ZYWO.has(aktywneMiasto)) { box.style.display = 'none'; return; }
+    if (!MIASTA_Z_NADJAZDAMI.has(aktywneMiasto)) { box.style.display = 'none'; return; }
     box.style.display = 'block';
     box.innerHTML = '<div class="msg">Szukam nadjeżdżających pojazdów…</div>';
 

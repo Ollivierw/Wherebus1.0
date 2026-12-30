@@ -191,6 +191,43 @@
     .credit-city { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; color: var(--text); }
     .credit-note { margin: 0; font-size: 11px; opacity: .85; }
     .credits a { color: var(--accent-text); }
+    /* ---------- planer połączeń ---------- */
+    .planer { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; padding: 14px; display: none; flex-direction: column; gap: 12px; }
+    .planer-title { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+    .planer-title .ic { width: 16px; height: 16px; color: var(--accent-text); }
+    .planer-fields { display: flex; align-items: stretch; gap: 10px; }
+    .planer-rail { display: flex; flex-direction: column; align-items: center; padding: 18px 0; gap: 4px; }
+    .planer-rail i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--accent-text); flex: none; }
+    .planer-rail i:last-child { background: var(--accent-text); }
+    .planer-rail b { flex: 1; width: 2px; background: repeating-linear-gradient(var(--line-strong) 0 4px, transparent 4px 8px); }
+    .planer-inputs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .planer-inputs input { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 13px; color: var(--text); font-size: 16px; padding: 12px 13px; outline: none; }
+    .planer-inputs input:focus { border-color: var(--accent-text); }
+    .planer-fields .round-btn { align-self: center; }
+    .time-row { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px; }
+    .time-row label { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); flex: 1; }
+    .time-row input { background: transparent; border: none; outline: none; color: var(--text); font-size: 20px; font-weight: 700; width: 110px; text-align: right; color-scheme: dark; }
+    body.light-mode .time-row input { color-scheme: light; }
+    .time-now { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .go-btn { background: var(--accent); color: var(--accent-ink); border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800; cursor: pointer; letter-spacing: .02em; }
+    .go-btn:active { transform: scale(.98); }
+    .ghost-btn { background: transparent; color: var(--text); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .trip { display: flex; align-items: center; gap: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 15px; padding: 11px 13px; margin-bottom: 7px; }
+    .trip.past { opacity: .4; }
+    .trip-times { display: flex; align-items: baseline; gap: 6px; font-size: 19px; white-space: nowrap; }
+    .trip-times b { font-weight: 800; }
+    .trip-times span { color: var(--muted); font-size: 14px; }
+    .trip-times sup { font-size: 10px; color: var(--amber); }
+    .trip-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .trip-meta { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+    .trip-meta span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .trip-meta .badge { flex: none; }
+    .trip.multi { flex-direction: column; align-items: stretch; gap: 8px; }
+    .leg { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .leg .mono { font-weight: 800; font-size: 15px; min-width: 40px; }
+    .leg .where { flex: 1; min-width: 0; line-height: 1.3; }
+    .change { font-size: 11px; color: var(--amber); font-family: var(--mono); padding-left: 2px; }
+    .soon { white-space: nowrap; flex: none; font-family: var(--mono); font-size: 11px; font-weight: 800; color: var(--accent-ink); background: var(--accent); border-radius: 7px; padding: 2px 7px; }
     .about { margin-top: auto; text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .14em; padding: 10px; }
 
     /* ---------- dock ---------- */
@@ -301,6 +338,7 @@
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
       <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 20V5M7 5L3.5 8.5M7 5l3.5 3.5"/><path d="M17 4v15M17 19l-3.5-3.5M17 19l3.5-3.5"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/></symbol>
     </defs>
   </svg>
@@ -318,6 +356,7 @@
         <option value="krakow">Kraków</option>
         <option value="gzm">Metropolia GZM</option>
         <option value="warszawa">Warszawa</option>
+        <option value="kd">Koleje Dolnośląskie</option>
       </select>
       <svg class="ic"><use href="#i-down"/></svg>
     </div>
@@ -342,6 +381,31 @@
       <svg class="ic"><use href="#i-search"/></svg>
       <input type="text" id="glowne-szukanie" class="wb-search-input" placeholder="Szukaj przystanku" autocomplete="off">
     </label>
+
+    <div id="planer" class="planer">
+      <div class="planer-title"><svg class="ic"><use href="#i-bus"/></svg>Połączenia pociągiem</div>
+      <div class="planer-fields">
+        <div class="planer-rail"><i></i><b></b><i></i></div>
+        <div class="planer-inputs">
+          <input id="pl-skad" list="lista-stacji" placeholder="Skąd" autocomplete="off" autocapitalize="words">
+          <input id="pl-dokad" list="lista-stacji" placeholder="Dokąd" autocomplete="off" autocapitalize="words">
+        </div>
+        <button class="round-btn" onclick="zamienStacje()" aria-label="Zamień stacje"><svg class="ic"><use href="#i-swap"/></svg></button>
+      </div>
+      <div class="days-filter">
+        <button class="day-btn" id="pl-d-roboczy" onclick="ustawDzienPlanera('roboczy')">Dni robocze</button>
+        <button class="day-btn" id="pl-d-sobota" onclick="ustawDzienPlanera('sobota')">Soboty</button>
+        <button class="day-btn" id="pl-d-niedziela" onclick="ustawDzienPlanera('niedziela')">Niedz. / święta</button>
+      </div>
+      <div class="time-row">
+        <label for="pl-godzina">Odjazd po</label>
+        <input type="time" id="pl-godzina" class="mono" oninput="zmianaGodzinyPlanera()">
+        <button class="time-now" onclick="ustawTeraz()">Teraz</button>
+      </div>
+      <button class="go-btn" onclick="szukajPolaczen(false)">Szukaj połączeń</button>
+      <div id="pl-wyniki"></div>
+    </div>
+    <datalist id="lista-stacji"></datalist>
 
     <div class="wb-grid-2x2">
       <button class="wb-tile" onclick="kliknietoPoblizu()">
@@ -391,6 +455,7 @@
       <div class="credit-row"><span class="credit-city mono">KRAKÓW</span><span>Rozkład jazdy: ZTP Kraków (plik przygotowany przez kiedyPrzyjedzie.pl). Pozycje pojazdów i opóźnienia na żywo: ZTP Kraków.</span></div>
       <div class="credit-row"><span class="credit-city mono">GZM</span><span>Zarząd Transportu Metropolitalnego, Górnośląsko-Zagłębiowska Metropolia (<a href="https://otwartedane.metropoliagzm.pl" target="_blank" rel="noopener">otwartedane.metropoliagzm.pl</a>), licencja CC BY. Dane na żywo: transportgzm.pl.</span></div>
       <div class="credit-row"><span class="credit-city mono">WARSZAWA</span><span>Rozkład jazdy: ZTM Warszawa, opracowanie Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) oraz współtwórcy OpenStreetMap. Pozycje pojazdów na żywo: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</span></div>
+      <div class="credit-row"><span class="credit-city mono">KOLEJE DOLNOŚLĄSKIE</span><span>Rozkład jazdy i dane o położeniu pociągów na żywo: Koleje Dolnośląskie S.A. (<a href="https://kolejedolnoslaskie.pl/rozklady-gtfs/" target="_blank" rel="noopener">kolejedolnoslaskie.pl</a>), dane na żywo za pośrednictwem Otwartych Danych Transportowych (<a href="https://odt.org.pl" target="_blank" rel="noopener">odt.org.pl</a>). Czas pozyskania: bieżący, odświeżany co ok. 15 s.</span></div>
       <div class="credit-row"><span class="credit-city mono">MAPA</span><span>&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">współtwórcy OpenStreetMap</a> (ODbL), kafelki &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, biblioteka <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</span></div>
       <p class="credit-note">WhereBus jest aplikacją nieoficjalną i nie jest powiązany z żadnym z przewoźników ani organizatorów transportu. Rozkłady i pozycje pojazdów mogą się różnić od rzeczywistości. Wszystkie nazwy i znaki należą do ich właścicieli.</p>
       <p class="credit-note">&copy; 2026 WhereBus</p>
@@ -438,16 +503,17 @@
   let wszystkieLinie = [];
   let aktywneMiasto = 'walbrzych';
   // Miasta z danymi na żywo (GTFS-Realtime) - muszą mieć źródło w ZRODLA_RT w server.js
-  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm', 'warszawa']);
+  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm', 'warszawa', 'kd']);
   // Tylko tu feed ma opóźnienia (TripUpdates), więc działa „Nadjeżdża · do 5 min”
-  const MIASTA_Z_NADJAZDAMI = new Set(['krakow', 'gzm']);
+  const MIASTA_Z_NADJAZDAMI = new Set(['krakow', 'gzm', 'kd']);
 
   const CENTRA_MIAST = {
     walbrzych: { lat: 50.7714, lng: 16.2843 },
     wroclaw: { lat: 51.1079, lng: 17.0385 },
     krakow: { lat: 50.0647, lng: 19.9450 },
     gzm: { lat: 50.2649, lng: 19.0238 }, // Katowice
-    warszawa: { lat: 52.2297, lng: 21.0122 }
+    warszawa: { lat: 52.2297, lng: 21.0122 },
+    kd: { lat: 51.0989, lng: 17.0364 } // Wrocław Główny
   };
   let mojaPozycja = { ...CENTRA_MIAST.walbrzych };
   let mapa = null;
@@ -566,6 +632,7 @@
       pojazdyLayer = null;
     }
     ostatniePojazdy = [];
+    odswiezPlaner();
     pobierzWszystkieDane();
   }
 
@@ -736,6 +803,120 @@
         renderujLinie();
       }
     }
+  }
+
+  // ---------- planer połączeń (skąd - dokąd) ----------
+  const MIASTA_Z_PLANEREM = new Set(['kd']);
+  let planerDzien = wykryjDzisiejszyTypDnia();
+  let planerTeraz = true; // godzina = „teraz” dopóki użytkownik jej nie zmieni
+
+  function terazHHMM() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function ustawTeraz() {
+    planerTeraz = true;
+    document.getElementById('pl-godzina').value = terazHHMM();
+    if (document.getElementById('pl-wyniki').innerHTML) szukajPolaczen(false);
+  }
+  function zmianaGodzinyPlanera() {
+    planerTeraz = false;
+    if (document.getElementById('pl-wyniki').innerHTML) szukajPolaczen(false);
+  }
+  function wybranaGodzinaMin() {
+    const v = document.getElementById('pl-godzina').value;
+    if (!v) return 0;
+    const [g, m] = v.split(':').map(Number);
+    return g * 60 + m;
+  }
+
+  function godzinyMinuty(min) {
+    const g = Math.floor(min / 60), m = min % 60;
+    return g ? `${g} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+  }
+
+  function odswiezPlaner() {
+    const box = document.getElementById('planer');
+    if (!box) return;
+    const wlaczony = MIASTA_Z_PLANEREM.has(aktywneMiasto) && wszystkiePrzystanki.length > 0;
+    box.style.display = wlaczony ? 'flex' : 'none';
+    document.getElementById('pl-wyniki').innerHTML = '';
+    if (!wlaczony) return;
+    const nazwy = [...new Set(wszystkiePrzystanki.map(p => p.nazwa))].sort((a, b) => a.localeCompare(b, 'pl'));
+    document.getElementById('lista-stacji').innerHTML = nazwy.map(n => `<option value="${esc(n)}">`).join('');
+    try {
+      const zapis = JSON.parse(localStorage.getItem('wb_planer_' + aktywneMiasto) || '{}');
+      document.getElementById('pl-skad').value = zapis.skad || '';
+      document.getElementById('pl-dokad').value = zapis.dokad || '';
+    } catch (e) {}
+    ustawDzienPlanera(planerDzien, true);
+    if (planerTeraz || !document.getElementById('pl-godzina').value) document.getElementById('pl-godzina').value = terazHHMM();
+  }
+
+  function ustawDzienPlanera(typ, bezSzukania) {
+    planerDzien = typ;
+    ['roboczy', 'sobota', 'niedziela'].forEach(t => document.getElementById('pl-d-' + t).classList.toggle('active', t === typ));
+    if (!bezSzukania && document.getElementById('pl-wyniki').innerHTML) szukajPolaczen(false);
+  }
+
+  function zamienStacje() {
+    const a = document.getElementById('pl-skad'), b = document.getElementById('pl-dokad');
+    [a.value, b.value] = [b.value, a.value];
+    if (a.value && b.value) szukajPolaczen(false);
+  }
+
+  function szukajPolaczen(zPrzesiadkami) {
+    if (planerTeraz) document.getElementById('pl-godzina').value = terazHHMM();
+    const skad = document.getElementById('pl-skad').value.trim();
+    const dokad = document.getElementById('pl-dokad').value.trim();
+    const wyniki = document.getElementById('pl-wyniki');
+    if (!skad || !dokad) { wyniki.innerHTML = '<div class="msg">Wybierz stację początkową i końcową.</div>'; return; }
+    try { localStorage.setItem('wb_planer_' + aktywneMiasto, JSON.stringify({ skad, dokad })); } catch (e) {}
+    wyniki.innerHTML = '<div class="msg">Szukam połączeń…</div>';
+    const miasto = aktywneMiasto;
+
+    fetch(`/api/polaczenia?city=${miasto}&from=${encodeURIComponent(skad)}&to=${encodeURIComponent(dokad)}&date=${planerDzien}${zPrzesiadkami ? '&przesiadki=1' : ''}&t=` + Date.now(), { cache: 'no-store' })
+      .then(res => res.json())
+      .then(d => {
+        if (miasto !== aktywneMiasto) return;
+        if (d.blad) { wyniki.innerHTML = `<div class="msg err">${esc(d.blad)}</div>`; return; }
+        const teraz = new Date(), nowMin = wybranaGodzinaMin();
+        const dzisiaj = planerDzien === wykryjDzisiejszyTypDnia() && planerTeraz;
+        const przed = x => x.odMin < nowMin; // wcześniejsze niż wybrana godzina (wyszarzone, na końcu listy)
+        const kolejnosc = list => [...list.filter(x => !przed(x)), ...list.filter(przed)];
+        let html = '';
+
+        const bezp = kolejnosc(d.bezposrednie);
+        let pierwszy = true;
+        html += bezp.map(x => {
+          let znacznik = '';
+          if (pierwszy && !przed(x)) { pierwszy = false; if (dzisiaj && x.odMin - nowMin <= 90) znacznik = `<span class="soon">za ${Math.max(0, x.odMin - nowMin)} min</span>`; }
+          return `<div class="trip${przed(x) ? ' past' : ''}">
+            <div class="trip-main">
+              <div class="trip-times mono"><b>${esc(x.odjazd)}</b><span>→</span><b>${esc(x.przyjazd)}</b>${x.nastepnyDzien ? '<sup>+1</sup>' : ''}</div>
+              <div class="trip-meta"><span class="badge sm">${esc(x.linia)}</span>${znacznik}<span>${esc(x.kierunek ? 'w stronę ' + x.kierunek : '')}</span></div>
+            </div>
+            <div class="dist">${godzinyMinuty(x.min)}</div>
+          </div>`;
+        }).join('');
+
+        if (!d.bezposrednie.length) html += '<div class="msg">Brak bezpośredniego połączenia w tym dniu.</div>';
+
+        const prze = kolejnosc(d.przesiadki || []);
+        html += prze.map(x => `<div class="trip multi${przed(x) ? ' past' : ''}">
+            ${x.odcinki.map((c, i) => `${i ? `<div class="change">PRZESIADKA · ${esc(x.stacjaPrzesiadki)} · ${x.czekanie} min</div>` : ''}
+            <div class="leg"><span class="mono">${esc(c.odjazd)}</span><span class="badge sm">${esc(c.linia)}</span><span class="where">${esc(c.od)} → ${esc(c.do)}</span><span class="mono" style="color:var(--muted);font-size:12px;font-weight:600">${esc(c.przyjazd)}</span></div>`).join('')}
+            <div class="trip-meta"><span>Razem ${godzinyMinuty(x.min)}, przyjazd ${esc(x.przyjazd)}${x.nastepnyDzien ? ' (+1)' : ''}</span></div>
+          </div>`).join('');
+
+        if (!zPrzesiadkami) {
+          html += `<button class="ghost-btn" onclick="szukajPolaczen(true)">${d.bezposrednie.length ? 'Pokaż też z przesiadką' : 'Szukaj z jedną przesiadką'}</button>`;
+        } else if (!prze.length) {
+          html += '<div class="msg">Nie znaleziono połączenia z jedną przesiadką.</div>';
+        }
+        wyniki.innerHTML = html;
+      })
+      .catch(() => { wyniki.innerHTML = '<div class="msg err">Błąd pobierania połączeń.</div>'; });
   }
 
   function renderujUlubione() {
@@ -1056,6 +1237,7 @@
         }
       }
 
+      odswiezPlaner();
       renderujUlubione();
       if (aktualnyTrybPrzystankow === 'przystanki' || aktualnyTrybPrzystankow === 'poblizu' || aktualnyTrybPrzystankow === 'ulubione') {
         renderujListePrzystankow(aktualnyTrybPrzystankow);

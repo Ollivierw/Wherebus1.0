@@ -79,8 +79,22 @@ function parseCsvRobust(content) {
 // Adresy można nadpisać zmiennymi środowiskowymi (np. GZM_ZIP_URL dla Metropolii GZM).
 const ZRODLA_ZIP = {
   warszawa: process.env.WARSZAWA_ZIP_URL || 'https://mkuran.pl/gtfs/warsaw.zip',
-  ...(process.env.GZM_ZIP_URL ? { gzm: process.env.GZM_ZIP_URL } : {})
+  ...(process.env.GZM_ZIP_URL ? { gzm: process.env.GZM_ZIP_URL } : {}),
+  // KD udostępniają rozkład po zalogowaniu (dane testowe są na https://kolejedolnoslaskie.pl/rozklady-gtfs/).
+  // Login i hasło ustaw zmiennymi KD_ZIP_LOGIN i KD_ZIP_HASLO - nie wpisujemy ich w kodzie.
+  kd: process.env.KD_ZIP_URL || 'https://kd.kiedyprzyjedzie.pl/gtfs/kd_sample/google_transit.zip'
 };
+const bledyPobierania = {};
+
+// Nagłówek logowania dla źródła ZIP: z adresu (user:haslo@host) albo ze zmiennych <MIASTO>_ZIP_LOGIN / _HASLO
+function adresINaglowki(city, url) {
+  const u = new URL(url);
+  let login = decodeURIComponent(u.username), haslo = decodeURIComponent(u.password);
+  u.username = ''; u.password = '';
+  if (!login) { login = process.env[`${city.toUpperCase()}_ZIP_LOGIN`] || ''; haslo = process.env[`${city.toUpperCase()}_ZIP_HASLO`] || ''; }
+  const naglowki = login ? { Authorization: 'Basic ' + Buffer.from(`${login}:${haslo}`).toString('base64') } : {};
+  return { adres: u.toString(), naglowki };
+}
 const KATALOG_CACHE = process.env.GTFS_CACHE_DIR || path.join(os.tmpdir(), 'wherebus-gtfs');
 const ODSWIEZANIE_ZIP_MS = 24 * 3600 * 1000;
 const pobieranieZip = new Map();
@@ -105,14 +119,20 @@ async function zapewnijZip(city) {
     try {
       fs.mkdirSync(KATALOG_CACHE, { recursive: true });
       console.log(`[GTFS] Pobieram rozkład dla ${city}: ${url}`);
-      const response = await fetch(url, { signal: AbortSignal.timeout(180000) });
+      const { adres, naglowki } = adresINaglowki(city, url);
+      const response = await fetch(adres, { headers: naglowki, signal: AbortSignal.timeout(180000) });
+      if (response.status === 401 || response.status === 403) {
+        throw new Error(`HTTP ${response.status} - źródło wymaga logowania (ustaw ${city.toUpperCase()}_ZIP_LOGIN i ${city.toUpperCase()}_ZIP_HASLO)`);
+      }
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const tmp = cel + '.tmp';
       await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmp));
       fs.renameSync(tmp, cel);
+      delete bledyPobierania[city];
       if (nazwaAktualnegoMiasta === city) { aktualneMiastoCache = null; nazwaAktualnegoMiasta = null; }
       console.log(`[GTFS] Pobrano ${city} (${Math.round(fs.statSync(cel).size / 1048576)} MB).`);
     } catch (err) {
+      bledyPobierania[city] = err.message;
       console.warn(`[GTFS] Nie pobrano ${url}: ${err.message}` + (fs.existsSync(cel) ? ' (używam starszej kopii)' : ''));
     } finally {
       pobieranieZip.delete(city);
@@ -133,10 +153,14 @@ const NAZWY_PLIKOW = {
   wroclaw: 'wroclaw-gtfs.zip',
   krakow: 'GTFS_KRK.zip',
   gzm: 'gzm-gtfs.zip',
-  warszawa: 'warszawa-gtfs.zip'
+  warszawa: 'warszawa-gtfs.zip',
+  kd: 'kd-gtfs.zip'
 };
 
 // Ostatni błąd wczytywania per miasto (pokazywany w /api/status i w aplikacji)
+// Miasta z wyszukiwarką połączeń „skąd - dokąd” (trzyma w pamięci kolejność przystanków każdego kursu,
+// więc tylko dla mniejszych sieci, np. kolei). Dodatkowe miasta: zmienna PLANER_MIASTA="kd,gzm".
+const MIASTA_Z_PLANEREM = new Set(['kd', ...String(process.env.PLANER_MIASTA || '').split(',').map(x => x.trim()).filter(Boolean)]);
 const bledyMiast = {};
 const ladowanieMiast = new Map();
 
@@ -227,7 +251,7 @@ async function zaladujGTFSDlaMiastaSync(city) {
 
   if (!zipPath) {
     bledyMiast[city] = ZRODLA_ZIP[city]
-      ? `Rozkład nie został pobrany z ${ZRODLA_ZIP[city]} (sprawdź logi serwera)`
+      ? `Rozkład nie został pobrany: ${bledyPobierania[city] || 'sprawdź logi serwera'}`
       : `Brak pliku ${fileName} w repozytorium`;
     console.warn(`[GTFS] Brak pliku ZIP dla miasta: ${city} (szukano: ${fileName})`);
     return null;
@@ -275,10 +299,21 @@ async function zaladujGTFSDlaMiastaSync(city) {
 
     // stop_times.txt bywa ogromny (Kraków ~99 MB), więc czytamy go linia po linii
     const godzinyCache = new Map(); // te same napisy HH:MM współdzielone przez miliony wierszy
+    const planer = MIASTA_Z_PLANEREM.has(city);
+    const przejazdy = planer ? new Map() : null; // tripId -> { trip, stopy: [{ stopId, seq, arr, dep }] }
+    const naMinuty = t => { const [h, m] = String(t).split(':'); return Number(h) * 60 + Number(m); };
     await forEachCsvRowStream(otworzWpisZip(zipPath, 'stop_times.txt'), (get) => {
       const trip = tripMap.get(get('trip_id'));
       if (!trip) return;
       const stopId = get('stop_id');
+      if (planer) {
+        const tid = get('trip_id');
+        const dep = get('departure_time') || get('arrival_time'), arr = get('arrival_time') || dep;
+        if (dep) {
+          if (!przejazdy.has(tid)) przejazdy.set(tid, { trip, stopy: [] });
+          przejazdy.get(tid).stopy.push({ stopId, seq: Number(get('stop_sequence')) || 0, arr: naMinuty(arr), dep: naMinuty(dep) });
+        }
+      }
       if (!przystankiPoLinii.has(trip.routeId)) przystankiPoLinii.set(trip.routeId, new Set());
       przystankiPoLinii.get(trip.routeId).add(stopId);
 
@@ -293,7 +328,9 @@ async function zaladujGTFSDlaMiastaSync(city) {
       odjazdyPoPrzystanku.get(stopId).push({ trip, godzina });
     });
 
+    if (przejazdy) przejazdy.forEach(k => k.stopy.sort((a, b) => a.seq - b.seq));
     aktualneMiastoCache = {
+      przejazdy,
       przystanki,
       linie,
       tripMap,
@@ -365,6 +402,82 @@ function aktywneSerwisy(dane, data) {
   });
   return aktywne;
 }
+
+// Wyszukiwarka połączeń: bezpośrednie kursy i (na życzenie) z jedną przesiadką
+const normNazwy = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const hhmm = min => String(Math.floor(min / 60) % 24).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
+const MIN_PRZESIADKA = 3;
+
+app.get('/api/polaczenia', async (req, res) => {
+  const city = req.query.city || 'kd';
+  const dane = await zaladujGTFSDlaMiasta(city);
+  if (!dane) return res.json({ blad: bledyMiast[city] || 'Brak rozkładu dla tego miasta', bezposrednie: [], przesiadki: [] });
+  if (!dane.przejazdy) return res.json({ blad: 'Wyszukiwarka połączeń nie jest włączona dla tego miasta', bezposrednie: [], przesiadki: [] });
+
+  const nazwaPo = new Map(dane.przystanki.map(p => [p.id, p.nazwa]));
+  const idsDla = nazwa => new Set(dane.przystanki.filter(p => normNazwy(p.nazwa) === normNazwy(nazwa) || p.id === String(nazwa)).map(p => p.id));
+  const skad = idsDla(req.query.from), dokad = idsDla(req.query.to);
+  if (!skad.size || !dokad.size) return res.json({ blad: 'Nie znaleziono wybranej stacji', bezposrednie: [], przesiadki: [] });
+
+  const aktywne = aktywneSerwisy(dane, dataDlaTypu(req.query.date || 'roboczy'));
+  const kursy = [...dane.przejazdy.entries()].filter(([, k]) => aktywne.has(k.trip.serviceId)).map(([id, k]) => ({ id, ...k }));
+  const odcinek = (k, i, j) => ({
+    linia: k.trip.linia, kierunek: k.trip.kierunek,
+    od: nazwaPo.get(k.stopy[i].stopId) || '', odjazd: hhmm(k.stopy[i].dep), odMin: k.stopy[i].dep,
+    do: nazwaPo.get(k.stopy[j].stopId) || '', przyjazd: hhmm(k.stopy[j].arr), doMin: k.stopy[j].arr
+  });
+
+  const bezposrednie = [];
+  kursy.forEach(k => {
+    const i = k.stopy.findIndex(s => skad.has(s.stopId));
+    if (i < 0) return;
+    const j = k.stopy.findIndex((s, idx) => idx > i && dokad.has(s.stopId));
+    if (j < 0) return;
+    const o = odcinek(k, i, j);
+    bezposrednie.push({ ...o, min: o.doMin - o.odMin, nastepnyDzien: o.doMin >= 1440 });
+  });
+  bezposrednie.sort((a, b) => a.odMin - b.odMin);
+
+  let przesiadki = [];
+  if (req.query.przesiadki === '1') {
+    const poStacji = new Map(); // znormalizowana nazwa stacji -> [{ k, idx }]
+    kursy.forEach(k => k.stopy.forEach((s, idx) => {
+      const n = normNazwy(nazwaPo.get(s.stopId));
+      if (!poStacji.has(n)) poStacji.set(n, []);
+      poStacji.get(n).push({ k, idx });
+    }));
+    kursy.forEach(k1 => {
+      const i = k1.stopy.findIndex(s => skad.has(s.stopId));
+      if (i < 0) return;
+      if (k1.stopy.some((s, idx) => idx > i && dokad.has(s.stopId))) return; // jedzie bezpośrednio
+      let najlepsze = null;
+      for (let x = i + 1; x < k1.stopy.length; x++) {
+        const przyj1 = k1.stopy[x].arr;
+        for (const { k: k2, idx } of poStacji.get(normNazwy(nazwaPo.get(k1.stopy[x].stopId))) || []) {
+          if (k2 === k1 || k2.stopy[idx].dep < przyj1 + MIN_PRZESIADKA) continue;
+          const t = k2.stopy.findIndex((s, id2) => id2 > idx && dokad.has(s.stopId));
+          if (t < 0) continue;
+          const koniec = k2.stopy[t].arr;
+          if (!najlepsze || koniec < najlepsze.koniec) najlepsze = { x, k2, idx, t, koniec };
+        }
+      }
+      if (najlepsze) {
+        const a = odcinek(k1, i, najlepsze.x), b = odcinek(najlepsze.k2, najlepsze.idx, najlepsze.t);
+        przesiadki.push({ odcinki: [a, b], odjazd: a.odjazd, odMin: a.odMin, przyjazd: b.przyjazd, min: b.doMin - a.odMin,
+          stacjaPrzesiadki: a.do, czekanie: b.odMin - a.doMin, nastepnyDzien: b.doMin >= 1440 });
+      }
+    });
+    // zostawiamy tylko te, które dojeżdżają wcześniej niż jakakolwiek opcja odjeżdżająca później
+    przesiadki.sort((p, q) => q.odMin - p.odMin);
+    let najwczesniejszyPrzyjazd = Infinity;
+    przesiadki = przesiadki.filter(p => {
+      const doMin = p.odMin + p.min;
+      if (doMin < najwczesniejszyPrzyjazd) { najwczesniejszyPrzyjazd = doMin; return true; }
+      return false;
+    }).reverse().slice(0, 15);
+  }
+  res.json({ bezposrednie, przesiadki });
+});
 
 app.get('/api/status', async (req, res) => {
   const city = req.query.city || 'walbrzych';
@@ -542,6 +655,11 @@ const ZRODLA_RT = {
     pozycje: [`${GZM_RT_BASE}/vehiclePositions`],
     aktualizacje: [`${GZM_RT_BASE}/tripUpdates`]
   },
+  // Koleje Dolnośląskie: jeden plik z pozycjami i opóźnieniami (kopia Otwartych Danych Transportowych, ok. 15 s)
+  kd: {
+    pozycje: [process.env.KD_RT_URL || 'https://api.odt.org.pl/feed/rt/4/trip_update/'],
+    aktualizacje: [process.env.KD_RT_URL || 'https://api.odt.org.pl/feed/rt/4/trip_update/']
+  },
   // Warszawa: tylko pozycje pojazdów (bez opóźnień), feed prowadzi mkuran.pl na danych m.st. Warszawy
   warszawa: {
     pozycje: [process.env.WARSZAWA_RT_POZYCJE || 'https://mkuran.pl/gtfs/warsaw/vehicles.pb'],
@@ -550,24 +668,37 @@ const ZRODLA_RT = {
 };
 const cacheFeedow = {};
 
-async function pobierzFeed(city, rodzaj, dekoduj) {
-  const klucz = `${city}:${rodzaj}`;
-  const c = cacheFeedow[klucz];
-  if (c && Date.now() - c.t < 8000) return c.dane;
-  const adresy = (ZRODLA_RT[city] && ZRODLA_RT[city][rodzaj]) || [];
-  const wyniki = await Promise.all(adresy.map(async url => {
+const cacheSurowychFeedow = new Map(); // url -> { t, bufor, obietnica }
+
+// Jeden adres może zawierać kilka rodzajów danych (np. KD: pozycje i opóźnienia w jednym pliku),
+// więc pobieramy go raz na 8 s, a dekodujemy osobno dla każdego rodzaju.
+async function pobierzSurowyFeed(url) {
+  const c = cacheSurowychFeedow.get(url);
+  if (c && (c.obietnica || Date.now() - c.t < 8000)) return c.obietnica ? c.obietnica : c.bufor;
+  const obietnica = (async () => {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      return dekoduj(Buffer.from(await response.arrayBuffer()));
+      return Buffer.from(await response.arrayBuffer());
     } catch (err) {
       console.warn(`[GTFS-RT] ${url}: ${err.message}`);
-      return [];
+      return null;
     }
+  })();
+  cacheSurowychFeedow.set(url, { t: Date.now(), bufor: null, obietnica });
+  const bufor = await obietnica;
+  cacheSurowychFeedow.set(url, { t: Date.now(), bufor, obietnica: null });
+  return bufor;
+}
+
+async function pobierzFeed(city, rodzaj, dekoduj) {
+  const adresy = (ZRODLA_RT[city] && ZRODLA_RT[city][rodzaj]) || [];
+  const wyniki = await Promise.all(adresy.map(async url => {
+    const bufor = await pobierzSurowyFeed(url);
+    if (!bufor) return [];
+    try { return dekoduj(bufor); } catch (err) { console.warn(`[GTFS-RT] dekodowanie ${url}: ${err.message}`); return []; }
   }));
-  const dane = wyniki.flat();
-  cacheFeedow[klucz] = { t: Date.now(), dane };
-  return dane;
+  return wyniki.flat();
 }
 
 // Kurs z rozkładu z repozytorium (tylko dokładne trip_id)

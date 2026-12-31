@@ -269,12 +269,17 @@ async function zaladujGTFSDlaMiastaSync(city) {
       return parseCsvRobust(entry.getData().toString('utf8').replace(/^﻿/, ''));
     };
 
-    const przystanki = readCsvFromZip('stops.txt').map(s => ({
-      id: String(s.stop_id),
-      nazwa: s.stop_name || 'Przystanek',
-      lat: parseFloat(s.stop_lat),
-      lng: parseFloat(s.stop_lon)
-    })).filter(s => s.id && !isNaN(s.lat) && !isNaN(s.lng));
+    const surowePrzystanki = readCsvFromZip('stops.txt');
+    // Stacje nadrzędne (location_type=1), które mają perony/słupki, są duplikatem — odjazdy są na potomnych.
+    const rodzice = new Set(surowePrzystanki.map(s => s.parent_station).filter(Boolean).map(String));
+    const przystanki = surowePrzystanki
+      .filter(s => !(String(s.location_type) === '1' && rodzice.has(String(s.stop_id))))
+      .map(s => ({
+        id: String(s.stop_id),
+        nazwa: s.stop_name || 'Przystanek',
+        lat: parseFloat(s.stop_lat),
+        lng: parseFloat(s.stop_lon)
+      })).filter(s => s.id && !isNaN(s.lat) && !isNaN(s.lng));
 
     const linie = readCsvFromZip('routes.txt').map(r => ({
       id: String(r.route_id),
@@ -502,7 +507,15 @@ app.get('/api/przystanki', async (req, res) => {
   const city = req.query.city || 'walbrzych';
   const dane = await zaladujGTFSDlaMiasta(city);
   if (!dane) return res.json([]);
-  res.json(dane.przystanki);
+  if (!MIASTA_Z_PLANEREM.has(city)) return res.json(dane.przystanki);
+  // Stacje kolejowe: perony o tej samej nazwie scalamy w jedną pozycję (id oddzielone przecinkami)
+  const grupy = new Map();
+  dane.przystanki.forEach(p => {
+    const g = grupy.get(p.nazwa) || { ids: [], lat: 0, lng: 0 };
+    g.ids.push(p.id); g.lat += p.lat; g.lng += p.lng;
+    grupy.set(p.nazwa, g);
+  });
+  res.json([...grupy].map(([nazwa, g]) => ({ id: g.ids.join(','), nazwa, lat: g.lat / g.ids.length, lng: g.lng / g.ids.length })));
 });
 
 app.get('/api/linie', async (req, res) => {
@@ -533,7 +546,7 @@ app.get('/api/odjazdy/:stopId', async (req, res) => {
   if (!dane) return res.json([]);
 
   const aktywne = aktywneSerwisy(dane, dataDlaTypu(dateType));
-  const wynik = (dane.odjazdyPoPrzystanku.get(String(req.params.stopId)) || [])
+  const wynik = String(req.params.stopId).split(',').flatMap(id => dane.odjazdyPoPrzystanku.get(id) || [])
     .filter(o => aktywne.has(o.trip.serviceId))
     .map(o => ({ linia: o.trip.linia, kierunek: o.trip.kierunek, godzina: o.godzina }));
 
@@ -843,8 +856,9 @@ app.get('/api/nadjezdzajace/:stopId', async (req, res) => {
   ]);
   const dane = await zaladujGTFSDlaMiasta(city);
   const poKursie = new Map(pozycje.map(p => [p.tripId, p]));
-  const idy = idPrzystankowFeedu(dane, of, stopId);
-  const odjazdy = dane ? (dane.odjazdyPoPrzystanku.get(stopId) || []) : [];
+  const czesci = stopId.split(',');
+  const idy = new Set(czesci.flatMap(id => Array.from(idPrzystankowFeedu(dane, of, id))));
+  const odjazdy = dane ? czesci.flatMap(id => dane.odjazdyPoPrzystanku.get(id) || []) : [];
   const teraz = Math.floor(Date.now() / 1000);
   const wynik = [];
 

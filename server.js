@@ -80,6 +80,8 @@ function parseCsvRobust(content) {
 const ZRODLA_ZIP = {
   warszawa: process.env.WARSZAWA_ZIP_URL || 'https://mkuran.pl/gtfs/warsaw.zip',
   ...(process.env.GZM_ZIP_URL ? { gzm: process.env.GZM_ZIP_URL } : {}),
+  // Zbiorczy rozkład pociągów w Polsce (Polregio, PKP IC, KŚ, KD i inni) — mkuran.pl, dane PKP PLK, CC BY 4.0
+  koleje: process.env.KOLEJE_ZIP_URL || 'https://mkuran.pl/gtfs/polish_trains.zip',
   // KD udostępniają rozkład po zalogowaniu (dane testowe są na https://kolejedolnoslaskie.pl/rozklady-gtfs/).
   // Login i hasło ustaw zmiennymi KD_ZIP_LOGIN i KD_ZIP_HASLO - nie wpisujemy ich w kodzie.
   kd: process.env.KD_ZIP_URL || 'https://kd.kiedyprzyjedzie.pl/gtfs/kd_sample/google_transit.zip'
@@ -154,13 +156,14 @@ const NAZWY_PLIKOW = {
   krakow: 'GTFS_KRK.zip',
   gzm: 'gzm-gtfs.zip',
   warszawa: 'warszawa-gtfs.zip',
-  kd: 'kd-gtfs.zip'
+  kd: 'kd-gtfs.zip',
+  koleje: 'koleje-gtfs.zip'
 };
 
 // Ostatni błąd wczytywania per miasto (pokazywany w /api/status i w aplikacji)
 // Miasta z wyszukiwarką połączeń „skąd - dokąd” (trzyma w pamięci kolejność przystanków każdego kursu,
 // więc tylko dla mniejszych sieci, np. kolei). Dodatkowe miasta: zmienna PLANER_MIASTA="kd,gzm".
-const MIASTA_Z_PLANEREM = new Set(['kd', ...String(process.env.PLANER_MIASTA || '').split(',').map(x => x.trim()).filter(Boolean)]);
+const MIASTA_Z_PLANEREM = new Set(['kd', 'koleje', ...String(process.env.PLANER_MIASTA || '').split(',').map(x => x.trim()).filter(Boolean)]);
 const bledyMiast = {};
 const ladowanieMiast = new Map();
 

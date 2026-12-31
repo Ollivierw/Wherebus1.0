@@ -284,11 +284,18 @@ async function zaladujGTFSDlaMiastaSync(city) {
         lng: parseFloat(s.stop_lon)
       })).filter(s => s.id && !isNaN(s.lat) && !isNaN(s.lng));
 
-    const linie = readCsvFromZip('routes.txt').map(r => ({
+    const suroweTrasy = readCsvFromZip('routes.txt');
+    const linie = suroweTrasy.map(r => ({
       id: String(r.route_id),
       numer: r.route_short_name || r.route_long_name || r.route_id
     }));
     const routeMap = new Map(linie.map(l => [l.id, l.numer]));
+    // przewoźnik i pełna nazwa trasy (np. "Sprinter") — do filtrowania w wyszukiwarce połączeń
+    const agencje = new Map(readCsvFromZip('agency.txt').map(g => [String(g.agency_id || ''), g.agency_name || '']));
+    const opisTras = new Map(suroweTrasy.map(r => [String(r.route_id), {
+      przewoznik: agencje.get(String(r.agency_id || '')) || (agencje.size === 1 ? [...agencje.values()][0] : ''),
+      nazwa: r.route_long_name || ''
+    }]));
 
     const tripMap = new Map();
     readCsvFromZip('trips.txt').forEach(t => {
@@ -297,7 +304,9 @@ async function zaladujGTFSDlaMiastaSync(city) {
           routeId: String(t.route_id),
           linia: routeMap.get(String(t.route_id)) || String(t.route_id),
           serviceId: String(t.service_id),
-          kierunek: t.trip_headsign || ''
+          kierunek: t.trip_headsign || '',
+          przewoznik: (opisTras.get(String(t.route_id)) || {}).przewoznik || '',
+          nazwa: t.trip_short_name || (opisTras.get(String(t.route_id)) || {}).nazwa || ''
         });
       }
     });
@@ -412,6 +421,7 @@ function aktywneSerwisy(dane, data) {
 }
 
 // Wyszukiwarka połączeń: bezpośrednie kursy i (na życzenie) z jedną przesiadką
+const bezOgonkow = t => String(t || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const normNazwy = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const hhmm = min => String(Math.floor(min / 60) % 24).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
 const MIN_PRZESIADKA = 3;
@@ -428,9 +438,12 @@ app.get('/api/polaczenia', async (req, res) => {
   if (!skad.size || !dokad.size) return res.json({ blad: 'Nie znaleziono wybranej stacji', bezposrednie: [], przesiadki: [] });
 
   const aktywne = aktywneSerwisy(dane, dataDlaTypu(req.query.date || 'roboczy'));
-  const kursy = [...dane.przejazdy.entries()].filter(([, k]) => aktywne.has(k.trip.serviceId)).map(([id, k]) => ({ id, ...k }));
+  // filtr rodzaju/przewoźnika: ?rodzaj=intercity,sprinter (dowolne z fraz w przewoźniku, linii lub nazwie)
+  const frazy = String(req.query.rodzaj || '').split(',').map(x => bezOgonkow(x)).filter(Boolean);
+  const pasuje = k => !frazy.length || frazy.some(f => bezOgonkow(`${k.trip.przewoznik} ${k.trip.linia} ${k.trip.nazwa}`).includes(f));
+  const kursy = [...dane.przejazdy.entries()].filter(([, k]) => aktywne.has(k.trip.serviceId) && pasuje(k)).map(([id, k]) => ({ id, ...k }));
   const odcinek = (k, i, j) => ({
-    linia: k.trip.linia, kierunek: k.trip.kierunek,
+    linia: k.trip.linia, kierunek: k.trip.kierunek, przewoznik: k.trip.przewoznik, nazwa: k.trip.nazwa,
     od: nazwaPo.get(k.stopy[i].stopId) || '', odjazd: hhmm(k.stopy[i].dep), odMin: k.stopy[i].dep,
     do: nazwaPo.get(k.stopy[j].stopId) || '', przyjazd: hhmm(k.stopy[j].arr), doMin: k.stopy[j].arr
   });

@@ -361,8 +361,7 @@
         <option value="krakow">Kraków</option>
         <option value="gzm">Metropolia GZM</option>
         <option value="warszawa">Warszawa</option>
-        <option value="kd">Koleje Dolnośląskie</option>
-        <option value="koleje">Koleje – wszyscy (KD, Polregio, IC, KŚ…)</option>
+        <option value="koleje">Koleje (KD, Polregio, IC, KŚ…)</option>
       </select>
       <svg class="ic"><use href="#i-down"/></svg>
     </div>
@@ -402,6 +401,13 @@
         <button class="day-btn" id="pl-d-roboczy" onclick="ustawDzienPlanera('roboczy')">Dni robocze</button>
         <button class="day-btn" id="pl-d-sobota" onclick="ustawDzienPlanera('sobota')">Soboty</button>
         <button class="day-btn" id="pl-d-niedziela" onclick="ustawDzienPlanera('niedziela')">Niedz. / święta</button>
+      </div>
+      <div class="days-filter rodzaje" id="pl-rodzaje">
+        <button class="day-btn" data-f="intercity" onclick="przelaczRodzaj(this)">IC</button>
+        <button class="day-btn" data-f="koleje dolnoslaskie" onclick="przelaczRodzaj(this)">KD</button>
+        <button class="day-btn" data-f="sprinter" onclick="przelaczRodzaj(this)">Sprinter</button>
+        <button class="day-btn" data-f="polregio" onclick="przelaczRodzaj(this)">Polregio</button>
+        <button class="day-btn" data-f="koleje slaskie" onclick="przelaczRodzaj(this)">KŚ</button>
       </div>
       <div class="time-row">
         <label for="pl-godzina">Odjazd po</label>
@@ -897,6 +903,14 @@
     if (a.value && b.value) szukajPolaczen(false);
   }
 
+  function przelaczRodzaj(btn) {
+    btn.classList.toggle('active');
+    if (document.getElementById('pl-wyniki').innerHTML) szukajPolaczen(false);
+  }
+  function wybraneRodzaje() {
+    return [...document.querySelectorAll('#pl-rodzaje .day-btn.active')].map(b => b.dataset.f).join(',');
+  }
+
   function szukajPolaczen(zPrzesiadkami) {
     if (planerTeraz) document.getElementById('pl-godzina').value = terazHHMM();
     const skad = document.getElementById('pl-skad').value.trim();
@@ -907,7 +921,7 @@
     wyniki.innerHTML = '<div class="msg">Szukam połączeń…</div>';
     const miasto = aktywneMiasto;
 
-    fetch(`/api/polaczenia?city=${miasto}&from=${encodeURIComponent(skad)}&to=${encodeURIComponent(dokad)}&date=${planerDzien}${zPrzesiadkami ? '&przesiadki=1' : ''}&t=` + Date.now(), { cache: 'no-store' })
+    fetch(`/api/polaczenia?city=${miasto}&from=${encodeURIComponent(skad)}&to=${encodeURIComponent(dokad)}&date=${planerDzien}&rodzaj=${encodeURIComponent(wybraneRodzaje())}${zPrzesiadkami ? '&przesiadki=1' : ''}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
       .then(d => {
         if (miasto !== aktywneMiasto) return;
@@ -926,7 +940,7 @@
           return `<div class="trip${przed(x) ? ' past' : ''}">
             <div class="trip-main">
               <div class="trip-times mono"><b>${esc(x.odjazd)}</b><span>→</span><b>${esc(x.przyjazd)}</b>${x.nastepnyDzien ? '<sup>+1</sup>' : ''}</div>
-              <div class="trip-meta"><span class="badge sm">${esc(x.linia)}</span>${znacznik}<span>${esc(x.kierunek ? 'w stronę ' + x.kierunek : '')}</span></div>
+              <div class="trip-meta"><span class="badge sm">${esc(x.linia)}</span>${znacznik}<span>${esc([x.przewoznik, x.nazwa].filter(Boolean).join(' · '))}${x.kierunek ? ' → ' + esc(x.kierunek) : ''}</span></div>
             </div>
             <div class="dist">${godzinyMinuty(x.min)}</div>
           </div>`;

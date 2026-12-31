@@ -362,6 +362,7 @@
         <option value="gzm">Metropolia GZM</option>
         <option value="warszawa">Warszawa</option>
         <option value="kd">Koleje Dolnośląskie</option>
+        <option value="koleje">Koleje – wszyscy (KD, Polregio, IC, KŚ…)</option>
       </select>
       <svg class="ic"><use href="#i-down"/></svg>
     </div>
@@ -459,6 +460,7 @@
       <div class="credit-row"><span class="credit-city mono">KRAKÓW</span><span>Rozkład jazdy: ZTP Kraków (plik przygotowany przez kiedyPrzyjedzie.pl). Pozycje pojazdów i opóźnienia na żywo: ZTP Kraków.</span></div>
       <div class="credit-row"><span class="credit-city mono">GZM</span><span>Zarząd Transportu Metropolitalnego, Górnośląsko-Zagłębiowska Metropolia (<a href="https://otwartedane.metropoliagzm.pl" target="_blank" rel="noopener">otwartedane.metropoliagzm.pl</a>), licencja CC BY. Dane na żywo: transportgzm.pl.</span></div>
       <div class="credit-row"><span class="credit-city mono">WARSZAWA</span><span>Rozkład jazdy: ZTM Warszawa, opracowanie Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) oraz współtwórcy OpenStreetMap. Pozycje pojazdów na żywo: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</span></div>
+      <div class="credit-row"><span class="credit-city mono">KOLEJE – WSZYSCY</span><span>Rozkłady pociągów (Polregio, PKP Intercity, Koleje Śląskie, Koleje Dolnośląskie i inni przewoźnicy): zbiorczy plik „Polish Trains” Mikołaja Kuranowskiego (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl/gtfs</a>), oparty na danych PKP PLK i przewoźników, licencja CC BY 4.0.</span></div>
       <div class="credit-row"><span class="credit-city mono">KOLEJE DOLNOŚLĄSKIE</span><span>Rozkład jazdy i dane o położeniu pociągów na żywo: Koleje Dolnośląskie S.A. (<a href="https://kolejedolnoslaskie.pl/rozklady-gtfs/" target="_blank" rel="noopener">kolejedolnoslaskie.pl</a>), dane na żywo za pośrednictwem Otwartych Danych Transportowych (<a href="https://odt.org.pl" target="_blank" rel="noopener">odt.org.pl</a>). Czas pozyskania: bieżący, odświeżany co ok. 15 s.</span></div>
       <div class="credit-row"><span class="credit-city mono">MAPA</span><span>&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">współtwórcy OpenStreetMap</a> (ODbL), kafelki &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, biblioteka <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</span></div>
       <p class="credit-note">WhereBus jest aplikacją nieoficjalną i nie jest powiązany z żadnym z przewoźników ani organizatorów transportu. Rozkłady i pozycje pojazdów mogą się różnić od rzeczywistości. Wszystkie nazwy i znaki należą do ich właścicieli.</p>
@@ -517,7 +519,8 @@
     krakow: { lat: 50.0647, lng: 19.9450 },
     gzm: { lat: 50.2649, lng: 19.0238 }, // Katowice
     warszawa: { lat: 52.2297, lng: 21.0122 },
-    kd: { lat: 51.0989, lng: 17.0364 } // Wrocław Główny
+    kd: { lat: 51.0989, lng: 17.0364 }, // Wrocław Główny
+    koleje: { lat: 51.0989, lng: 17.0364 }
   };
   let mojaPozycja = { ...CENTRA_MIAST.walbrzych };
   let mapa = null;
@@ -810,7 +813,7 @@
   }
 
   // ---------- planer połączeń (skąd - dokąd) ----------
-  const MIASTA_Z_PLANEREM = new Set(['kd']);
+  const MIASTA_Z_PLANEREM = new Set(['kd', 'koleje']);
   let planerDzien = wykryjDzisiejszyTypDnia();
   let planerTeraz = true; // godzina = „teraz” dopóki użytkownik jej nie zmieni
 

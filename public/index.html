@@ -320,7 +320,7 @@
     .me-pulse i { position: absolute; inset: 5px; border-radius: 50%; background: var(--info); border: 2px solid var(--bg); }
     .me-pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--info); opacity: .5; animation: halo 2s infinite; }
     @keyframes halo { 0% { transform: scale(.4); opacity: .6; } 100% { transform: scale(1.6); opacity: 0; } }
-    .bus-marker { background: var(--accent); color: var(--accent-ink); border: 2px solid var(--bg); border-radius: 8px; text-align: center; font-family: var(--mono); font-weight: 800; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+    .bus-marker { background: var(--accent); color: var(--accent-ink); border: 2px solid var(--bg); border-radius: 8px; text-align: center; font-family: var(--mono); font-weight: 800; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; }
     .bus-marker-hl { background: var(--amber) !important; color: #0a0c0f !important; font-size: 14px !important; line-height: 24px !important; border-radius: 10px !important; box-shadow: 0 0 0 6px color-mix(in srgb, var(--amber) 35%, transparent) !important; }
 
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -533,6 +533,11 @@
   let warstwaKafli = null;
   let userMarker = null;
   let pojazdyLayer = null;
+  let przystankiLayer = null;
+  const markeryPojazdow = new Map();   // klucz pojazdu -> marker (aktualizujemy w miejscu zamiast odbudowywać)
+  const markeryPrzystankow = new Map();
+  const cacheIkon = new Map();
+  let timerMapy = null;
   let interwalPojazdow = null;
   let aktualnyPrzystanekId = null;
   let wybranyTypDnia = wykryjDzisiejszyTypDnia();
@@ -643,6 +648,9 @@
       warstwaKafli = null;
       userMarker = null;
       pojazdyLayer = null;
+      przystankiLayer = null;
+      markeryPojazdow.clear();
+      markeryPrzystankow.clear();
     }
     ostatniePojazdy = [];
     odswiezPlaner();
@@ -727,32 +735,100 @@
 
   let ostatniePojazdy = [];
 
-  // Rysuje tylko pojazdy w widocznym obszarze mapy (w Warszawie jeździ ich ponad tysiąc)
+  const MAX_POJAZDOW = 350;   // więcej markerów DOM wyraźnie zwalnia telefony
+  const MIN_ZOOM_PRZYSTANKOW = 14;
+
+  function ikonaLinii(linia) {
+    let ic = cacheIkon.get(linia);
+    if (!ic) {
+      ic = L.divIcon({ className: 'bus-marker', html: esc(linia), iconSize: [38, 22], iconAnchor: [19, 11] });
+      cacheIkon.set(linia, ic);
+    }
+    return ic;
+  }
+
+  function popupPojazdu(v) {
+    const numer = v.numer ? `<br>Pojazd nr: <b>${esc(v.numer)}</b>` : '';
+    const kier = v.kierunek ? `<br>Kierunek: ${esc(v.kierunek)}` : '';
+    const o = opisOpoznienia(v.opoznienie);
+    return `<b>Linia ${esc(v.linia)}</b>${kier}${numer}<br><span style="color:${o.kolor}; font-weight:bold;">${o.txt}</span>`;
+  }
+
+  // Rysuje tylko pojazdy z widocznego obszaru (max MAX_POJAZDOW, najbliższe środka); markery są używane ponownie
   function renderujPojazdy() {
     if (!mapa) return;
     if (!pojazdyLayer) pojazdyLayer = L.layerGroup().addTo(mapa);
-    pojazdyLayer.clearLayers();
-    const obszar = mapa.getBounds().pad(0.25);
+    const obszar = mapa.getBounds().pad(0.15);
+    const c = mapa.getCenter();
 
-    ostatniePojazdy.forEach(v => {
-      if (isNaN(v.lat) || isNaN(v.lng) || !obszar.contains([v.lat, v.lng])) return;
-      const icon = L.divIcon({
-        className: 'bus-marker',
-        html: esc(v.linia),
-        iconSize: [38, 22],
-        iconAnchor: [19, 11]
-      });
-      const numer = v.numer ? `<br>Pojazd nr: <b>${esc(v.numer)}</b>` : '';
-      const kier = v.kierunek ? `<br>Kierunek: ${esc(v.kierunek)}` : '';
-      const o = opisOpoznienia(v.opoznienie);
-      L.marker([v.lat, v.lng], { icon })
-        .bindPopup(`<b>Linia ${esc(v.linia)}</b>${kier}${numer}<br><span style="color:${o.kolor}; font-weight:bold;">${o.txt}</span>`)
-        .addTo(pojazdyLayer);
+    let widoczne = ostatniePojazdy.filter(v => !isNaN(v.lat) && !isNaN(v.lng) && obszar.contains([v.lat, v.lng]));
+    if (widoczne.length > MAX_POJAZDOW) {
+      const d = v => (v.lat - c.lat) ** 2 + (v.lng - c.lng) ** 2;
+      widoczne = widoczne.sort((a, b) => d(a) - d(b)).slice(0, MAX_POJAZDOW);
+    }
+
+    const potrzebne = new Set();
+    widoczne.forEach((v, i) => {
+      const klucz = String(v.id || (v.linia + '|' + v.numer + '|' + i));
+      potrzebne.add(klucz);
+      let m = markeryPojazdow.get(klucz);
+      if (m) {
+        m._v = v;
+        m.setLatLng([v.lat, v.lng]);
+        if (m._linia !== v.linia) { m.setIcon(ikonaLinii(v.linia)); m._linia = v.linia; }
+        if (m.isPopupOpen()) m.setPopupContent(popupPojazdu(v));
+      } else {
+        m = L.marker([v.lat, v.lng], { icon: ikonaLinii(v.linia), keyboard: false });
+        m._v = v; m._linia = v.linia;
+        m.on('click', function () {            // popup budujemy dopiero po kliknięciu
+          if (!this.getPopup()) this.bindPopup(() => popupPojazdu(this._v));
+          this.openPopup();
+        });
+        m.addTo(pojazdyLayer);
+        markeryPojazdow.set(klucz, m);
+      }
+    });
+    markeryPojazdow.forEach((m, klucz) => {
+      if (!potrzebne.has(klucz)) { pojazdyLayer.removeLayer(m); markeryPojazdow.delete(klucz); }
     });
   }
 
+  // Przystanki: tylko po przybliżeniu i tylko z widocznego obszaru, na wspólnym canvasie
+  function renderujPrzystankiNaMapie() {
+    if (!mapa) return;
+    if (!przystankiLayer) przystankiLayer = L.layerGroup().addTo(mapa);
+    if (mapa.getZoom() < MIN_ZOOM_PRZYSTANKOW) {
+      if (markeryPrzystankow.size) { przystankiLayer.clearLayers(); markeryPrzystankow.clear(); }
+      return;
+    }
+    const obszar = mapa.getBounds().pad(0.1);
+    const kolor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#cdf53b';
+    const tlo = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0a0c0f';
+    let n = 0;
+    const widoczne = new Set();
+    for (const p of wszystkiePrzystanki) {
+      if (isNaN(p.lat) || isNaN(p.lng) || !obszar.contains([p.lat, p.lng])) continue;
+      if (++n > 600) break;
+      const k = String(p.id);
+      widoczne.add(k);
+      if (!markeryPrzystankow.has(k)) {
+        const m = L.circleMarker([p.lat, p.lng], { radius: 5, color: tlo, weight: 1.5, fillColor: kolor, fillOpacity: 1 })
+          .on('click', () => otworzRozklad(p.id)).addTo(przystankiLayer);
+        markeryPrzystankow.set(k, m);
+      }
+    }
+    markeryPrzystankow.forEach((m, k) => {
+      if (!widoczne.has(k)) { przystankiLayer.removeLayer(m); markeryPrzystankow.delete(k); }
+    });
+  }
+
+  function planujOdswiezenieMapy() {
+    clearTimeout(timerMapy);
+    timerMapy = setTimeout(() => { renderujPojazdy(); renderujPrzystankiNaMapie(); }, 120);
+  }
+
   function odswiezPojazdyNaMapie() {
-    if (!mapa || !MIASTA_NA_ZYWO.has(aktywneMiasto)) return;
+    if (!mapa || !MIASTA_NA_ZYWO.has(aktywneMiasto) || document.hidden) return;
 
     fetch(`/api/pojazdy?city=${aktywneMiasto}&t=` + Date.now(), { cache: 'no-store' })
       .then(res => res.json())
@@ -784,16 +860,11 @@
     if (zakladka === 'mapa') {
       setTimeout(() => {
         if (!mapa) {
-          mapa = L.map('map', { zoomControl: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
+          mapa = L.map('map', { zoomControl: false, preferCanvas: true, zoomSnap: 0.5, fadeAnimation: false, markerZoomAnimation: false }).setView([mojaPozycja.lat, mojaPozycja.lng], 14);
           warstwaKafli = stworzKafle().addTo(mapa);
-          mapa.on('moveend', renderujPojazdy);
+          mapa.on('moveend', planujOdswiezenieMapy);
           userMarker = stworzMarkerUzytkownika();
-          wszystkiePrzystanki.forEach(p => {
-            if (!isNaN(p.lat) && !isNaN(p.lng)) {
-              L.circleMarker([p.lat, p.lng], { radius: 5, className: 'stop-dot' })
-                .on('click', () => otworzRozklad(p.id)).addTo(mapa);
-            }
-          });
+          renderujPrzystankiNaMapie();
         } else {
           mapa.invalidateSize();
         }
@@ -1271,6 +1342,7 @@
       if (miasto !== aktywneMiasto) return; // użytkownik zdążył zmienić miasto
       wszystkiePrzystanki = Array.isArray(przystanki) ? przystanki : [];
       wszystkieLinie = Array.isArray(linie) ? linie : [];
+      if (mapa) { markeryPrzystankow.clear(); if (przystankiLayer) przystankiLayer.clearLayers(); renderujPrzystankiNaMapie(); }
 
       if (licznik) {
         if (wszystkiePrzystanki.length) {

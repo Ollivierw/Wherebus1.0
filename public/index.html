@@ -119,6 +119,11 @@
       font-size: 16px; padding: 15px 0;
     }
     .wb-search-input::placeholder { color: var(--muted); }
+    .sugg-wrap { position: relative; flex: none; min-width: 0; }
+    .sugg-wrap input { width: 100%; }
+    .sugg { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 50; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; max-height: 240px; overflow-y: auto; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+    .sugg button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line-strong); color: inherit; font: inherit; padding: 12px 14px; }
+    .sugg button:last-child { border-bottom: 0; }
     .list-filter { flex: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 13px 14px; width: 100%; }
     .list-filter:focus { border-color: var(--accent-text); }
 
@@ -387,8 +392,8 @@
       <div class="planer-fields">
         <div class="planer-rail"><i></i><b></b><i></i></div>
         <div class="planer-inputs">
-          <input id="pl-skad" list="lista-stacji" placeholder="Skąd" autocomplete="off" autocapitalize="words">
-          <input id="pl-dokad" list="lista-stacji" placeholder="Dokąd" autocomplete="off" autocapitalize="words">
+          <div class="sugg-wrap"><input id="pl-skad" placeholder="Skąd" autocomplete="off" autocapitalize="words" oninput="podpowiedzi(this)" onfocus="podpowiedzi(this)"><div class="sugg" id="sg-pl-skad"></div></div>
+          <div class="sugg-wrap"><input id="pl-dokad" placeholder="Dokąd" autocomplete="off" autocapitalize="words" oninput="podpowiedzi(this)" onfocus="podpowiedzi(this)"><div class="sugg" id="sg-pl-dokad"></div></div>
         </div>
         <button class="round-btn" onclick="zamienStacje()" aria-label="Zamień stacje"><svg class="ic"><use href="#i-swap"/></svg></button>
       </div>
@@ -405,7 +410,6 @@
       <button class="go-btn" onclick="szukajPolaczen(false)">Szukaj połączeń</button>
       <div id="pl-wyniki"></div>
     </div>
-    <datalist id="lista-stacji"></datalist>
 
     <div class="wb-grid-2x2">
       <button class="wb-tile" onclick="kliknietoPoblizu()">
@@ -835,6 +839,31 @@
     return g ? `${g} h ${String(m).padStart(2, '0')} min` : `${m} min`;
   }
 
+  let nazwyStacji = [];
+  function normPl(t) {
+    return String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function podpowiedzi(inp) {
+    const box = document.getElementById('sg-' + inp.id);
+    const q = normPl(inp.value.trim());
+    let w = q ? nazwyStacji.filter(n => normPl(n).includes(q)) : nazwyStacji.slice();
+    if (q) w.sort((a, b) => (normPl(b).startsWith(q) - normPl(a).startsWith(q)));
+    w = w.slice(0, 8);
+    if (!w.length || (w.length === 1 && w[0] === inp.value)) { box.style.display = 'none'; return; }
+    box.innerHTML = w.map(n => `<button type="button" onmousedown="event.preventDefault()" onclick="wybierzStacje('${inp.id}', this.dataset.n)" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+    box.style.display = 'block';
+  }
+  function wybierzStacje(id, nazwa) {
+    const inp = document.getElementById(id);
+    inp.value = nazwa;
+    document.getElementById('sg-' + id).style.display = 'none';
+    inp.dispatchEvent(new Event('change'));
+    if (id === 'pl-skad') document.getElementById('pl-dokad').focus();
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.sugg-wrap')) document.querySelectorAll('.sugg').forEach(b => b.style.display = 'none');
+  });
+
   function odswiezPlaner() {
     const box = document.getElementById('planer');
     if (!box) return;
@@ -843,7 +872,7 @@
     document.getElementById('pl-wyniki').innerHTML = '';
     if (!wlaczony) return;
     const nazwy = [...new Set(wszystkiePrzystanki.map(p => p.nazwa))].sort((a, b) => a.localeCompare(b, 'pl'));
-    document.getElementById('lista-stacji').innerHTML = nazwy.map(n => `<option value="${esc(n)}">`).join('');
+    nazwyStacji = nazwy;
     try {
       const zapis = JSON.parse(localStorage.getItem('wb_planer_' + aktywneMiasto) || '{}');
       document.getElementById('pl-skad').value = zapis.skad || '';

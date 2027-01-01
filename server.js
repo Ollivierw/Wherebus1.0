@@ -79,6 +79,11 @@ function parseCsvRobust(content) {
 // Adresy można nadpisać zmiennymi środowiskowymi (np. GZM_ZIP_URL dla Metropolii GZM).
 const ZRODLA_ZIP = {
   warszawa: process.env.WARSZAWA_ZIP_URL || 'https://mkuran.pl/gtfs/warsaw.zip',
+  // Wałbrzych: MZK i ŚKA z Otwartych Danych Transportowych, łączone w jeden rozkład i odświeżane co dobę
+  // (inne adresy: WALBRZYCH_ZIP_URLS="adres1,adres2")
+  walbrzych: process.env.WALBRZYCH_ZIP_URLS
+    ? process.env.WALBRZYCH_ZIP_URLS.split(',').map(x => x.trim()).filter(Boolean)
+    : ['https://api.odt.org.pl/feed/19/MUZK.zip', 'https://api.odt.org.pl/feed/20/SKA.zip'],
   szczecin: process.env.SZCZECIN_ZIP_URL || 'https://www.zditm.szczecin.pl/storage/gtfs/gtfs.zip',
   kielce: process.env.KIELCE_ZIP_URL || 'https://mkuran.pl/gtfs/kielce.zip',
   ...(process.env.GZM_ZIP_URL ? { gzm: process.env.GZM_ZIP_URL } : {}),
@@ -103,6 +108,7 @@ function adresINaglowki(city, url) {
 const KATALOG_CACHE = process.env.GTFS_CACHE_DIR || path.join(os.tmpdir(), 'wherebus-gtfs');
 const ODSWIEZANIE_ZIP_MS = 24 * 3600 * 1000;
 const pobieranieZip = new Map();
+const ostatniaProbaNieudana = {};
 
 function sciezkaCache(city) { return path.join(KATALOG_CACHE, `${city}.zip`); }
 
@@ -111,34 +117,96 @@ function plikZRepo(city, fileName) {
   return kandydaci.find(p => fs.existsSync(p)) || null;
 }
 
+// Miasta, w których świeżo pobrany rozkład ma pierwszeństwo przed plikiem z repozytorium
+// (plik z repo zostaje kopią zapasową, gdy pobieranie się nie uda)
+const AUTO_AKTUALIZACJA = new Set(['walbrzych']);
+
+const PLIKI_DO_LACZENIA = {
+  'routes.txt': ['route_id'],
+  'trips.txt': ['route_id', 'service_id', 'trip_id'],
+  'stops.txt': ['stop_id', 'parent_station'],
+  'stop_times.txt': ['trip_id', 'stop_id'],
+  'calendar.txt': ['service_id'],
+  'calendar_dates.txt': ['service_id']
+};
+const csvPole = v => /[",\r\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+
+// Skleja kilka rozkładów GTFS w jeden. Pierwszy zachowuje swoje identyfikatory (ulubione użytkowników),
+// kolejne dostają prefiks, żeby numery linii/kursów/przystanków się nie zderzały.
+function zlaczZipy(sciezki, wyjscie) {
+  const zipy = sciezki.map(p => new AdmZip(p));
+  const wynik = new AdmZip();
+  const czytaj = (zip, nazwa) => {
+    const e = zip.getEntries().find(x => path.basename(x.entryName) === nazwa);
+    return e ? parseCsvRobust(e.getData().toString('utf8').replace(/^\uFEFF/, '')) : [];
+  };
+  const pierwszy = zipy[0].getEntries().find(x => path.basename(x.entryName) === 'agency.txt');
+  if (pierwszy) wynik.addFile('agency.txt', pierwszy.getData());
+  Object.entries(PLIKI_DO_LACZENIA).forEach(([nazwa, kolumny]) => {
+    const naglowki = [];
+    const wiersze = [];
+    zipy.forEach((zip, i) => {
+      const prefiks = i === 0 ? '' : `f${i}_`;
+      czytaj(zip, nazwa).forEach(r => {
+        Object.keys(r).forEach(k => { if (!naglowki.includes(k)) naglowki.push(k); });
+        if (prefiks) kolumny.forEach(k => { if (r[k]) r[k] = prefiks + r[k]; });
+        wiersze.push(r);
+      });
+    });
+    if (!wiersze.length) return;
+    const tekst = [naglowki.join(','), ...wiersze.map(r => naglowki.map(k => csvPole(r[k] === undefined ? '' : r[k])).join(','))].join('\n');
+    wynik.addFile(nazwa, Buffer.from(tekst, 'utf8'));
+  });
+  wynik.writeZip(wyjscie);
+}
+
+async function pobierzDoPliku(city, url, cel) {
+  const { adres, naglowki } = adresINaglowki(city, url);
+  const response = await fetch(adres, { headers: naglowki, signal: AbortSignal.timeout(180000) });
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(`HTTP ${response.status} - źródło wymaga logowania (ustaw ${city.toUpperCase()}_ZIP_LOGIN i ${city.toUpperCase()}_ZIP_HASLO)`);
+  }
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(cel));
+}
+
 async function zapewnijZip(city) {
-  const url = ZRODLA_ZIP[city];
+  const zrodlo = ZRODLA_ZIP[city];
+  const adresy = Array.isArray(zrodlo) ? zrodlo : (zrodlo ? [zrodlo] : []);
   const nazwa = NAZWY_PLIKOW[city];
-  if (!url || (nazwa && plikZRepo(city, nazwa))) return;
+  if (!adresy.length) return;
+  if (nazwa && plikZRepo(city, nazwa) && !AUTO_AKTUALIZACJA.has(city)) return;
   const cel = sciezkaCache(city);
   const swiezy = fs.existsSync(cel) && Date.now() - fs.statSync(cel).mtimeMs < ODSWIEZANIE_ZIP_MS;
   if (swiezy) return;
+  if (ostatniaProbaNieudana[city] && Date.now() - ostatniaProbaNieudana[city] < 3600 * 1000) return;
   if (pobieranieZip.has(city)) return pobieranieZip.get(city);
 
   const zadanie = (async () => {
     try {
       fs.mkdirSync(KATALOG_CACHE, { recursive: true });
-      console.log(`[GTFS] Pobieram rozkład dla ${city}: ${url}`);
-      const { adres, naglowki } = adresINaglowki(city, url);
-      const response = await fetch(adres, { headers: naglowki, signal: AbortSignal.timeout(180000) });
-      if (response.status === 401 || response.status === 403) {
-        throw new Error(`HTTP ${response.status} - źródło wymaga logowania (ustaw ${city.toUpperCase()}_ZIP_LOGIN i ${city.toUpperCase()}_ZIP_HASLO)`);
+      const czesci = [];
+      for (let i = 0; i < adresy.length; i++) {
+        console.log(`[GTFS] Pobieram rozkład dla ${city}: ${adresy[i]}`);
+        const tmp = cel + (adresy.length > 1 ? `.${i}.tmp` : '.tmp');
+        await pobierzDoPliku(city, adresy[i], tmp);
+        czesci.push(tmp);
       }
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const tmp = cel + '.tmp';
-      await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmp));
-      fs.renameSync(tmp, cel);
+      if (czesci.length === 1) fs.renameSync(czesci[0], cel);
+      else {
+        zlaczZipy(czesci, cel + '.tmp');
+        fs.renameSync(cel + '.tmp', cel);
+        czesci.forEach(p => fs.rmSync(p, { force: true }));
+      }
       delete bledyPobierania[city];
+      delete bledyMiast[city];
       if (nazwaAktualnegoMiasta === city) { aktualneMiastoCache = null; nazwaAktualnegoMiasta = null; }
       console.log(`[GTFS] Pobrano ${city} (${Math.round(fs.statSync(cel).size / 1048576)} MB).`);
     } catch (err) {
       bledyPobierania[city] = err.message;
-      console.warn(`[GTFS] Nie pobrano ${url}: ${err.message}` + (fs.existsSync(cel) ? ' (używam starszej kopii)' : ''));
+      // nieudane pobranie: odczekaj godzinę zamiast ponawiać przy każdym zapytaniu, gdy mamy plik z repo
+      if (AUTO_AKTUALIZACJA.has(city)) ostatniaProbaNieudana[city] = Date.now();
+      console.warn(`[GTFS] Nie pobrano ${city}: ${err.message}` + (fs.existsSync(cel) ? ' (używam starszej kopii)' : ''));
     } finally {
       pobieranieZip.delete(city);
     }
@@ -255,7 +323,7 @@ async function zaladujGTFSDlaMiastaSync(city) {
   if (!fileName) return null;
 
   let zipPath = plikZRepo(city, fileName);
-  if (!zipPath && fs.existsSync(sciezkaCache(city))) zipPath = sciezkaCache(city);
+  if (fs.existsSync(sciezkaCache(city)) && (!zipPath || AUTO_AKTUALIZACJA.has(city))) zipPath = sciezkaCache(city);
 
   if (!zipPath) {
     bledyMiast[city] = ZRODLA_ZIP[city]

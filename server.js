@@ -79,6 +79,8 @@ function parseCsvRobust(content) {
 // Adresy można nadpisać zmiennymi środowiskowymi (np. GZM_ZIP_URL dla Metropolii GZM).
 const ZRODLA_ZIP = {
   warszawa: process.env.WARSZAWA_ZIP_URL || 'https://mkuran.pl/gtfs/warsaw.zip',
+  szczecin: process.env.SZCZECIN_ZIP_URL || 'https://www.zditm.szczecin.pl/storage/gtfs/gtfs.zip',
+  kielce: process.env.KIELCE_ZIP_URL || 'https://mkuran.pl/gtfs/kielce.zip',
   ...(process.env.GZM_ZIP_URL ? { gzm: process.env.GZM_ZIP_URL } : {}),
   // Zbiorczy rozkład pociągów w Polsce (Polregio, PKP IC, KŚ, KD i inni) — mkuran.pl, dane PKP PLK, CC BY 4.0
   koleje: process.env.KOLEJE_ZIP_URL || 'https://mkuran.pl/gtfs/polish_trains.zip',
@@ -95,6 +97,7 @@ function adresINaglowki(city, url) {
   u.username = ''; u.password = '';
   if (!login) { login = process.env[`${city.toUpperCase()}_ZIP_LOGIN`] || ''; haslo = process.env[`${city.toUpperCase()}_ZIP_HASLO`] || ''; }
   const naglowki = login ? { Authorization: 'Basic ' + Buffer.from(`${login}:${haslo}`).toString('base64') } : {};
+  naglowki['User-Agent'] = 'WhereBus/1.0 (rozklady jazdy; github.com/Ollivierw/Wherebus1.0)';
   return { adres: u.toString(), naglowki };
 }
 const KATALOG_CACHE = process.env.GTFS_CACHE_DIR || path.join(os.tmpdir(), 'wherebus-gtfs');
@@ -156,6 +159,8 @@ const NAZWY_PLIKOW = {
   krakow: 'GTFS_KRK.zip',
   gzm: 'gzm-gtfs.zip',
   warszawa: 'warszawa-gtfs.zip',
+  szczecin: 'szczecin-gtfs.zip',
+  kielce: 'kielce-gtfs.zip',
   kd: 'kd-gtfs.zip',
   koleje: 'koleje-gtfs.zip'
 };
@@ -690,6 +695,11 @@ const ZRODLA_RT = {
     aktualizacje: [process.env.KD_RT_URL || 'https://api.odt.org.pl/feed/rt/4/trip_update/']
   },
   // Warszawa: tylko pozycje pojazdów (bez opóźnień), feed prowadzi mkuran.pl na danych m.st. Warszawy
+  // Szczecin (ZDiTM): pozycje i opóźnienia, ok. 10 s, bez klucza
+  szczecin: {
+    pozycje: ['https://www.zditm.szczecin.pl/storage/gtfs/gtfs-rt-vehicles.pb'],
+    aktualizacje: ['https://www.zditm.szczecin.pl/storage/gtfs/gtfs-rt-trips.pb']
+  },
   warszawa: {
     pozycje: [process.env.WARSZAWA_RT_POZYCJE || 'https://mkuran.pl/gtfs/warsaw/vehicles.pb'],
     aktualizacje: []

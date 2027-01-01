@@ -170,7 +170,7 @@ async function pobierzDoPliku(city, url, cel) {
   await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(cel));
 }
 
-async function zapewnijZip(city) {
+async function zapewnijZip(city, wymus = false) {
   const zrodlo = ZRODLA_ZIP[city];
   const adresy = Array.isArray(zrodlo) ? zrodlo : (zrodlo ? [zrodlo] : []);
   const nazwa = NAZWY_PLIKOW[city];
@@ -178,8 +178,8 @@ async function zapewnijZip(city) {
   if (nazwa && plikZRepo(city, nazwa) && !AUTO_AKTUALIZACJA.has(city)) return;
   const cel = sciezkaCache(city);
   const swiezy = fs.existsSync(cel) && Date.now() - fs.statSync(cel).mtimeMs < ODSWIEZANIE_ZIP_MS;
-  if (swiezy) return;
-  if (ostatniaProbaNieudana[city] && Date.now() - ostatniaProbaNieudana[city] < 3600 * 1000) return;
+  if (!wymus && swiezy) return;
+  if (!wymus && ostatniaProbaNieudana[city] && Date.now() - ostatniaProbaNieudana[city] < 3600 * 1000) return;
   if (pobieranieZip.has(city)) return pobieranieZip.get(city);
 
   const zadanie = (async () => {
@@ -217,7 +217,7 @@ async function zapewnijZip(city) {
 
 // Zanim zapytanie do /api trafi do obsługi, upewniamy się, że rozkład miasta jest na dysku
 app.use('/api', async (req, res, next) => {
-  try { await zapewnijZip(req.query.city || 'walbrzych'); } catch (e) { console.warn('[GTFS]', e.message); }
+  try { await zapewnijZip(req.query.city || 'walbrzych', req.path === '/status' && req.query.odswiez === '1'); } catch (e) { console.warn('[GTFS]', e.message); }
   next();
 });
 
@@ -576,7 +576,9 @@ app.get('/api/polaczenia', async (req, res) => {
 app.get('/api/status', async (req, res) => {
   const city = req.query.city || 'walbrzych';
   const nazwa = NAZWY_PLIKOW[city];
-  const plik = nazwa ? (plikZRepo(city, nazwa) || (fs.existsSync(sciezkaCache(city)) ? sciezkaCache(city) : null)) : null;
+  const repo = nazwa ? plikZRepo(city, nazwa) : null;
+  const cache = fs.existsSync(sciezkaCache(city)) ? sciezkaCache(city) : null;
+  const plik = (cache && (!repo || AUTO_AKTUALIZACJA.has(city))) ? cache : (repo || cache);
   const dane = await zaladujGTFSDlaMiasta(city);
   res.json({
     miasto: city,
@@ -584,6 +586,9 @@ app.get('/api/status', async (req, res) => {
     plik: plik ? path.basename(plik) : null,
     rozmiarMB: plik ? Math.round(fs.statSync(plik).size / 1048576) : null,
     zrodloZip: ZRODLA_ZIP[city] || null,
+    dataPliku: plik ? fs.statSync(plik).mtime.toISOString() : null,
+    autoAktualizacja: AUTO_AKTUALIZACJA.has(city),
+    bladPobierania: bledyPobierania[city] || null,
     zaladowane: !!dane,
     przystanki: dane ? dane.przystanki.length : 0,
     linie: dane ? dane.linie.length : 0,

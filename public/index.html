@@ -103,6 +103,8 @@
     #widok-start { display: flex; }
 
     .hero { display: flex; justify-content: space-between; align-items: flex-end; padding: 6px 2px 0; }
+    .organizator { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); padding: 0 2px; }
+    .organizator .mono { font-size: 10px; letter-spacing: .14em; color: var(--accent-text); }
     .hero h1 { margin: 0; font-size: 34px; line-height: 1.02; font-weight: 800; letter-spacing: -.03em; }
     .hero h1 span { color: var(--accent-text); }
     .clock { text-align: right; font-size: 12px; color: var(--muted); line-height: 1.35; }
@@ -361,6 +363,8 @@
         <option value="krakow">Kraków</option>
         <option value="gzm">Metropolia GZM</option>
         <option value="warszawa">Warszawa</option>
+        <option value="szczecin">Szczecin</option>
+        <option value="kielce">Kielce</option>
         <option value="koleje">Koleje (KD, Polregio, IC, KŚ…)</option>
       </select>
       <svg class="ic"><use href="#i-down"/></svg>
@@ -372,6 +376,7 @@
       <h1>Dokąd<br>dziś<span>?</span></h1>
       <div class="clock mono"><b id="zegar">--:--</b><span id="licznik-danych"></span></div>
     </div>
+    <div class="organizator"><span class="mono">ORGANIZATOR</span><span id="organizator"></span></div>
 
     <div id="gps-banner" class="wb-gps-banner" onclick="uruchomGPSZBaneru()">
       <div class="lead"><svg class="ic"><use href="#i-gps"/></svg></div>
@@ -461,11 +466,13 @@
     </button>
     <div class="section-label">Źródła danych</div>
     <div class="credits">
-      <div class="credit-row"><span class="credit-city mono">WAŁBRZYCH</span><span>Rozkład jazdy: MZUK Wałbrzych, plik GTFS przygotowany przez R&amp;G PLUS Sp. z o.o.</span></div>
-      <div class="credit-row"><span class="credit-city mono">WROCŁAW</span><span>Rozkład jazdy: MPK Wrocław / Urząd Miejski Wrocławia.</span></div>
-      <div class="credit-row"><span class="credit-city mono">KRAKÓW</span><span>Rozkład jazdy: ZTP Kraków (plik przygotowany przez kiedyPrzyjedzie.pl). Pozycje pojazdów i opóźnienia na żywo: ZTP Kraków.</span></div>
-      <div class="credit-row"><span class="credit-city mono">GZM</span><span>Zarząd Transportu Metropolitalnego, Górnośląsko-Zagłębiowska Metropolia (<a href="https://otwartedane.metropoliagzm.pl" target="_blank" rel="noopener">otwartedane.metropoliagzm.pl</a>), licencja CC BY. Dane na żywo: transportgzm.pl.</span></div>
-      <div class="credit-row"><span class="credit-city mono">WARSZAWA</span><span>Rozkład jazdy: ZTM Warszawa, opracowanie Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) oraz współtwórcy OpenStreetMap. Pozycje pojazdów na żywo: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</span></div>
+      <div class="credit-row"><span class="credit-city mono">WAŁBRZYCH</span><span>Organizator komunikacji: MZK, ŚKA. Rozkład jazdy: MZK Wałbrzych, ŚKA, plik GTFS przygotowany przez R&amp;G PLUS Sp. z o.o.</span></div>
+      <div class="credit-row"><span class="credit-city mono">WROCŁAW</span><span>Organizator komunikacji: UM Wrocław; przewoźnik: MPK. Rozkład jazdy: MPK Wrocław / Urząd Miejski Wrocławia.</span></div>
+      <div class="credit-row"><span class="credit-city mono">KRAKÓW</span><span>Organizator komunikacji: ZTP Kraków. Rozkład jazdy: ZTP Kraków (plik przygotowany przez kiedyPrzyjedzie.pl). Pozycje pojazdów i opóźnienia na żywo: ZTP Kraków.</span></div>
+      <div class="credit-row"><span class="credit-city mono">GZM</span><span>Organizator komunikacji: ZTM GZM. Zarząd Transportu Metropolitalnego, Górnośląsko-Zagłębiowska Metropolia (<a href="https://otwartedane.metropoliagzm.pl" target="_blank" rel="noopener">otwartedane.metropoliagzm.pl</a>), licencja CC BY. Dane na żywo: transportgzm.pl.</span></div>
+      <div class="credit-row"><span class="credit-city mono">WARSZAWA</span><span>Organizator komunikacji: ZTM Warszawa. Rozkład jazdy: ZTM Warszawa, opracowanie Mikołaj Kuranowski (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl</a>) oraz współtwórcy OpenStreetMap. Pozycje pojazdów na żywo: Miasto Stołeczne Warszawa (<a href="https://api.um.warszawa.pl" target="_blank" rel="noopener">api.um.warszawa.pl</a>).</span></div>
+      <div class="credit-row"><span class="credit-city mono">SZCZECIN</span><span>Organizator komunikacji: ZDiTM Szczecin (<a href="https://www.zditm.szczecin.pl/pl/zditm/dla-programistow/gtfs" target="_blank" rel="noopener">zditm.szczecin.pl</a>). Rozkład jazdy oraz pozycje pojazdów i opóźnienia na żywo: ZDiTM Szczecin, licencja CC0.</span></div>
+      <div class="credit-row"><span class="credit-city mono">KIELCE</span><span>Organizator komunikacji: ZTM Kielce (UM Kielce). Źródło danych: Urząd Miasta Kielce – Zarząd Transportu Miejskiego (<a href="https://ztm.kielce.pl" target="_blank" rel="noopener">ztm.kielce.pl</a>); dane zostały przetworzone (opracowanie: Mikołaj Kuranowski, <a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl/gtfs</a>). Czas pobrania danych jest podany w pliku źródłowym. Urząd Miasta Kielce nie odpowiada za przetwarzanie, publikowanie ani ponowne wykorzystanie danych.</span></div>
       <div class="credit-row"><span class="credit-city mono">KOLEJE – WSZYSCY</span><span>Rozkłady pociągów (Polregio, PKP Intercity, Koleje Śląskie, Koleje Dolnośląskie i inni przewoźnicy): zbiorczy plik „Polish Trains” Mikołaja Kuranowskiego (<a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">mkuran.pl/gtfs</a>), oparty na danych PKP PLK i przewoźników, licencja CC BY 4.0.</span></div>
       <div class="credit-row"><span class="credit-city mono">KOLEJE DOLNOŚLĄSKIE</span><span>Rozkład jazdy i dane o położeniu pociągów na żywo: Koleje Dolnośląskie S.A. (<a href="https://kolejedolnoslaskie.pl/rozklady-gtfs/" target="_blank" rel="noopener">kolejedolnoslaskie.pl</a>), dane na żywo za pośrednictwem Otwartych Danych Transportowych (<a href="https://odt.org.pl" target="_blank" rel="noopener">odt.org.pl</a>). Czas pozyskania: bieżący, odświeżany co ok. 15 s.</span></div>
       <div class="credit-row"><span class="credit-city mono">MAPA</span><span>&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">współtwórcy OpenStreetMap</a> (ODbL), kafelki &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, biblioteka <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</span></div>
@@ -515,9 +522,25 @@
   let wszystkieLinie = [];
   let aktywneMiasto = 'walbrzych';
   // Miasta z danymi na żywo (GTFS-Realtime) - muszą mieć źródło w ZRODLA_RT w server.js
-  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm', 'warszawa', 'kd']);
+  const MIASTA_NA_ZYWO = new Set(['krakow', 'gzm', 'warszawa', 'szczecin', 'kd']);
   // Tylko tu feed ma opóźnienia (TripUpdates), więc działa „Nadjeżdża · do 5 min”
-  const MIASTA_Z_NADJAZDAMI = new Set(['krakow', 'gzm', 'kd']);
+  const MIASTA_Z_NADJAZDAMI = new Set(['krakow', 'gzm', 'szczecin', 'kd']);
+
+  // Kto zarządza komunikacją miejską w danym mieście (pokazywane pod tytułem na ekranie startowym)
+  const ORGANIZATORZY = {
+    walbrzych: 'MZK · ŚKA',
+    wroclaw: 'UM Wrocław · MPK',
+    krakow: 'ZTP Kraków',
+    gzm: 'ZTM GZM',
+    warszawa: 'ZTM Warszawa',
+    szczecin: 'ZDiTM Szczecin',
+    kielce: 'ZTM Kielce · UM Kielce',
+    koleje: 'Polregio · PKP IC · KŚ · KD i inni'
+  };
+  function pokazOrganizatora() {
+    const el = document.getElementById('organizator');
+    if (el) el.textContent = ORGANIZATORZY[aktywneMiasto] || '';
+  }
 
   const CENTRA_MIAST = {
     walbrzych: { lat: 50.7714, lng: 16.2843 },
@@ -525,6 +548,8 @@
     krakow: { lat: 50.0647, lng: 19.9450 },
     gzm: { lat: 50.2649, lng: 19.0238 }, // Katowice
     warszawa: { lat: 52.2297, lng: 21.0122 },
+    szczecin: { lat: 53.4285, lng: 14.5528 },
+    kielce: { lat: 50.8661, lng: 20.6286 },
     kd: { lat: 51.0989, lng: 17.0364 }, // Wrocław Główny
     koleje: { lat: 51.0989, lng: 17.0364 }
   };
@@ -632,6 +657,7 @@
 
   function zmienMiasto(miasto) {
     aktywneMiasto = miasto;
+    pokazOrganizatora();
     wszystkiePrzystanki = [];
     wszystkieLinie = [];
 
@@ -1389,6 +1415,7 @@
 
   tykZegar();
   setInterval(tykZegar, 20000);
+  pokazOrganizatora();
   sprawdzIwyswietlBanerGPS();
   pobierzWszystkieDane();
 
